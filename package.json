@@ -1,6 +1,6 @@
 {
   "name": "agora-dental-reminder-demo",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Hear a fictional dental appointment reminder and discuss attendance or a request to change it.",
   "private": true,
   "engines": {
