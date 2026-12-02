@@ -281,7 +281,7 @@ export default function LandingPage() {
         ...previous,
         lifecycle: 'ended',
         agentState: 'ended',
-        micEnabled: false,
+        microphoneState: null,
         transport: 'DISCONNECTED',
         endedAt: Date.now(),
         events: [
