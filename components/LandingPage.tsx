@@ -2,6 +2,7 @@
 
 import { useState, useRef, Suspense, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
+import { FeedbackDrawer, PostCallFeedback } from './DemoFeedback';
 import { ScenarioIdentity } from './ScenarioIdentity';
 import { Dialog } from './ui/dialog';
 import { ScenarioFaq } from './ScenarioFaq';
@@ -78,6 +79,7 @@ export default function LandingPage() {
   });
   const [inspection, setInspection] =
     useState<InspectionSnapshot>(EMPTY_INSPECTION);
+  const [feedbackPlacement, setFeedbackPlacement] = useState<'pre_call' | 'header' | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [buildOpen, setBuildOpen] = useState(false);
   const buildTrigger = useRef<HTMLButtonElement>(null);
@@ -341,8 +343,12 @@ export default function LandingPage() {
         <ScenarioIdentity
           scenario={scenario}
           onInspect={() => setInspectorOpen(true)}
+          onFeedback={() => setFeedbackPlacement('header')}
         />
         <ScenarioFaq />
+      </Dialog>
+      <Dialog open={feedbackPlacement !== null} onOpenChange={open => { if (!open) setFeedbackPlacement(null); }}>
+        {feedbackPlacement ? <FeedbackDrawer placement={feedbackPlacement} hadSession={ended || showConversation} /> : null}
       </Dialog>
       <ConversationWorkspace
         scenario={scenario}
@@ -377,6 +383,7 @@ export default function LandingPage() {
               <Button variant="outline" onClick={handleStartConversation}>Start again</Button>
               <Button onClick={openBuild}>Build Now</Button>
             </div>
+            <PostCallFeedback />
           </section>
         ) : !showConversation ? (
           <QuickstartPreCallCard
@@ -385,6 +392,7 @@ export default function LandingPage() {
             error={error}
             onStart={handleStartConversation}
             onBuild={openBuild}
+            onRequestUseCase={() => setFeedbackPlacement('pre_call')}
           />
         ) : agoraData && rtmClient ? (
           <Suspense fallback={<LoadingSkeleton />}>

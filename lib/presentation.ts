@@ -9,15 +9,15 @@ export const presentation: ScenarioPresentation = {
   "featuresHeading": "In this conversation",
   "features": [
     {
-      "emoji": "💬",
+      "icon": "calendarDays",
       "title": "Fictional dental appointment"
     },
     {
-      "emoji": "🎙️",
+      "icon": "clock",
       "title": "Exact schedule & arrival guidance"
     },
     {
-      "emoji": "📝",
+      "icon": "clipboardCheck",
       "title": "Attendance & change request recap"
     }
   ],

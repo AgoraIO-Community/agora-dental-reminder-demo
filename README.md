@@ -23,6 +23,7 @@ Hear a fictional Boston dental appointment reminder and discuss attendance, canc
 - Discuss attendance or a cancellation/rescheduling preference.
 - Review arrival guidance and ask administrative questions.
 - Take a verbal recap; nothing is sent to a clinic or calendar.
+- **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
 
