@@ -6,9 +6,9 @@
 
 听取虚构的 Boston 牙科预约提醒，表达出席、取消或改期意向；不会更新诊所记录。
 
-**[在线试用 →](https://agora-dental-reminder-demo.vercel.app/)**
+**[在线试用 →](https://agora-dental-reminder-demo.vercel.app/?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_live_demo_v1)**
 
-**[Explore more voice AI demos on Agora Recipes →](https://recipes.agora.io/)**
+**[Explore more voice AI demos on Agora Recipes →](https://recipes.agora.io/topics/popular-use-cases?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_topics_v1#recipes)**
 
 [![Agora](https://img.shields.io/badge/Voice_AI-Agora-099DFD)](https://www.agora.io/en/products/conversational-ai-engine/)
 [![Next.js](https://img.shields.io/badge/Next.js-black?logo=nextdotjs&logoColor=white)](https://nextjs.org/docs)
