@@ -1,6 +1,6 @@
 # Dental Appointment Reminder — outbound recipe requirements
 
-Scope: proposed implementation requirements, not a completed integration. Implementation owner: to be assigned. Source/API review: December 10, 2026.
+Scope: proposed implementation requirements, not a completed integration. Implementation owner: to be assigned. Initial source/API review: December 10, 2026. Preview/Twilio setup rechecked December 14, 2026; see [phone setup](DENTAL-PREVIEW-PHONE-SETUP.md).
 
 Execution milestones: [Dental build plan](DENTAL-BUILD-PLAN.md). Current application behavior remains the conversation-only workflow described in the repository README.
 
@@ -103,7 +103,7 @@ Use signed lifecycle webhooks to avoid inventing call state. Verify `Agora-Signa
 
 Protect Settings with administrator authentication and server authorization. Show imported caller numbers, description, SIP hostname/transport, configured agent and readiness. Import form accepts the existing carrier number, SIP hostname/port/transport and write-only SIP credentials. Persist the returned `number_id`; never display secrets after save or put them in localStorage. A PATCH replaces `sip_trunk` as a whole: preserve required auth and allowed IP values deliberately instead of accidentally clearing them. [Update number schema](https://docs.agora.io/en/api-reference/api-ref/conversational-ai/platform/update-number) Default inbound routing off for this outbound recipe. The API permits configuring inbound separately, but that is outside MVP. Import success proves configuration was saved, not that carrier routing works; show an explicit restricted test-call readiness check.
 
-No promise of free telephone numbers or SMS: a SIP carrier number/trunk and later a real verification sender are external dependencies. No specific carrier is selected yet. Do not conflate SMS support with SIP support.
+No promise of free telephone numbers or SMS: a SIP carrier number/trunk and later a real verification sender are external dependencies. Twilio Elastic SIP Trunking is selected for the initial recipe; see the phone setup checklist. Do not conflate SMS support with SIP support.
 
 Proposed server-only settings (new names must be documented identically in `env.local.example`, README, RECIPE and AGENTS):
 
@@ -129,4 +129,4 @@ Acceptance must cover: stub grants cannot dial; edited/expired/reused codes fail
 
 Run existing `pnpm run verify` plus targeted mocked API/state tests. Real call, audio, tools and RTM acceptance are separate evidence; a build or HTTP 200 does not prove them. Keep localized READMEs and adopted UI attribution aligned.
 
-Open decisions: implementation owner; SIP carrier/number and Platform Preview account access; real SMS adapter; admin-auth approach; secure Platform tool-to-call binding; exact live transcript/browser-event transport; public unknown-visitor appointment policy. These do not block Phase 1 requirements or fixture work, but the relevant live capability must not be claimed until demonstrated.
+Open decisions: implementation owner; Twilio number/trunk and Platform Preview account access; real SMS adapter; admin-auth approach; secure Platform tool-to-call binding; exact live transcript/browser-event transport; public unknown-visitor appointment policy. These do not block Phase 1 requirements or fixture work, but the relevant live capability must not be claimed until demonstrated.

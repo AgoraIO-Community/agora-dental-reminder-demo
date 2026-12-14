@@ -4,6 +4,10 @@ This is a proposed implementation plan. This documentation PR does not enable te
 
 Detailed contracts, provider references and limits: [Outbound requirements](DENTAL-OUTBOUND-REQUIREMENTS.md). Current runtime baseline: [recipe](../RECIPE.md), [architecture](../ARCHITECTURE.md) and [contributor instructions](../AGENTS.md).
 
+## December 14 provider decision
+
+Target Agora Platform Preview (the upcoming v3 surface discussed with the team) and use Twilio Elastic SIP Trunking for the initial carrier setup. Follow the [preview phone setup checklist](DENTAL-PREVIEW-PHONE-SETUP.md). The published preview REST base still contains `/v1`; use documented endpoints, not an inferred `/v3` path. Keep provisioning manual and SMS verification stubbed for fixture/restricted testing.
+
 ## Intended result
 
 A visitor enters a phone number, completes a clearly labeled verification step and explicitly requests one call. An Agora Conversational AI Platform Preview agent calls from a configured carrier number, gives a dental appointment reminder, records attendance or changes a dedicated Cal.com demo appointment after confirmation. Structured tool results reach the model and the authorized browser.
