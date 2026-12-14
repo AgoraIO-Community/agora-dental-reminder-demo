@@ -162,7 +162,9 @@ export default function LandingPage() {
               setAgentJoinError(true);
               return null;
             }
-            return res.json() as Promise<AgentResponse>;
+            const agent = (await res.json()) as AgentResponse;
+            if (!agent.agent_uid) setAgentJoinError(true);
+            return agent;
           })
           .catch((err) => {
             console.error('Failed to start conversation with agent:', err);
@@ -189,6 +191,7 @@ export default function LandingPage() {
       setAgoraData({
         ...responseData,
         agentId: agentData?.agent_id,
+        agentUid: agentData?.agent_uid,
         startedAt: Date.now(),
       });
       setShowConversation(true);
