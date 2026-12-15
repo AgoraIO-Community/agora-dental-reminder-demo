@@ -1,3 +1,5 @@
+> **December 14 implementation update:** The current scope now includes Platform Preview campaigns (single phone or CSV of up to five unique numbers), BYO SIP settings, explicit recipient/time confirmation and a real browser voice fallback. This supersedes earlier no-campaign, mandatory OTP and fixed-allowlist proposals below. See [current implementation and limitations](DENTAL-IMPLEMENTATION.md). These historical planning details are not a claim that Cal.com is implemented.
+
 # Dental phone setup — Agora Platform Preview and Twilio
 
 Decision recorded December 14, 2026: use the upcoming Agora platform API referred to in discussion as v3, with Twilio Elastic SIP Trunking as the initial carrier recipe. This is a development plan, not a working phone integration.

@@ -1,5 +1,9 @@
 # Agora 歯科予約リマインダー デモ
 
+## 発信機能の開発ブランチ
+
+このブランチには独自 Twilio SIP 設定、最大5件への発信、5分以内の予約、架空のクリニックカレンダーを追加しています。`AGENT_TOOL_SERVER_URL` を設定すると、ブラウザー通話と電話は同じツールを使います。通話ごとにランダムな患者と既存の予約を用意し、生年月日を確認してから詳細を伝え、来院意向を記録し、明示的な読み上げ確認後に予約変更やキャンセルを行い、受付への引き継ぎ時に要約を渡し、相手違いや留守番電話の結果を記録します。ブラウザー音声も利用できます。カレンダーの状態はサーバーメモリのみで、常時稼働する単一サーバーが必要です。複数のサーバーレスインスタンスには対応しません。Cal.com には接続していません。 [Implementation / setup](docs/DENTAL-IMPLEMENTATION.md).
+
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
 この文書のみ翻訳しています。画面は英語です。会話は英語です。
@@ -17,6 +21,12 @@
 [機能](#features) · [技術構成](#tech-stack) · [ローカル実行](#run-locally) · [Vercel へのデプロイ](#deploy-to-vercel) · [使い方](#how-it-works) · [カスタマイズ](#customize) · [よくある質問](#faq) · [関連リンク](#more)
 
 <a id="what-you-can-do"></a>
+## プレビュー
+
+![架空の診療所カレンダー上の予約変更確認](.github/images/dental-desktop-review.png)
+
+[通話開始](.github/images/dental-desktop-call-start.png) · [カレンダーとエージェント操作](.github/images/dental-desktop-calendar.png) · [モバイルでの確認](.github/images/dental-mobile-review.png) · [モバイルでのまとめ](.github/images/dental-mobile-ended.png)
+
 <a id="features"></a>
 
 ## 機能

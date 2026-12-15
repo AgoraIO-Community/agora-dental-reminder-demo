@@ -17,7 +17,17 @@ Hear a fictional Boston dental appointment reminder and discuss attendance, canc
 <a id="what-you-can-do"></a>
 <a id="features"></a>
 
-## Features
+## Outbound phone mode (development branch)
+
+This branch adds BYO Twilio SIP configuration, single-number or CSV campaigns (up to five), scheduling within five minutes, signed lifecycle callbacks and a fictional clinic calendar. With `AGENT_TOOL_SERVER_URL` set, browser and phone calls share one tool set: each call gets a random patient and existing booking, verifies date of birth before sharing details, records attendance, reschedules or cancels after an explicit read-back, briefs a front desk hand-off and records wrong-person or voicemail outcomes. Browser voice below remains available without telephony. Calendar state is ephemeral server memory and requires one long-lived server; it does not support multiple serverless instances. Cal.com is not connected. See [setup, architecture and limitations](docs/DENTAL-IMPLEMENTATION.md).
+
+## Preview
+
+![Pending reschedule on the fictional clinic calendar](.github/images/dental-desktop-review.png)
+
+[Call start](.github/images/dental-desktop-call-start.png) · [Calendar and agent actions](.github/images/dental-desktop-calendar.png) · [Mobile review](.github/images/dental-mobile-review.png) · [Mobile recap](.github/images/dental-mobile-ended.png)
+
+## Browser voice features
 
 - Hear an exact fictional appointment date, time, clinic and address.
 - Discuss attendance or a cancellation/rescheduling preference.
@@ -89,7 +99,7 @@ Each session ends automatically after 10 minutes; choose Start again to continue
 
 <a id="deployment"></a>
 
-### Deploy to Vercel
+### Deploy browser-only mode to Vercel
 
 [![Import into Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FAgoraIO-Community%2Fagora-dental-reminder-demo&env=NEXT_PUBLIC_AGORA_APP_ID%2CNEXT_AGORA_APP_CERTIFICATE&envDescription=Agora%20App%20ID%20and%20App%20Certificate%20from%20Agora%20Console.%20Enable%20Conversational%20AI%20for%20the%20project.&envLink=https%3A%2F%2Fdocs.agora.io%2Fen%2Fintroduction%2Fconsole-setup&project-name=agora-dental-reminder-demo&repository-name=agora-dental-reminder-demo)
 

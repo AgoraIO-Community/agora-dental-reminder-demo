@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   AgoraClient,
@@ -9,13 +10,13 @@ import {
 } from 'agora-agents';
 import { ConvoAITokenBuilder } from 'agora-token';
 import { ClientStartRequest, AgentResponse } from '@/types/conversation';
-import { DEFAULT_AGENT_UID, TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
+import { TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 import { RUNTIME_PROFILE } from '@/lib/runtime-profile';
 import { getScenarioConfig, getScenarioPrompt } from '@/lib/agent-config';
 import { getScenarioTools } from '@/lib/agent-tools';
-
-// agentUid identifies the AI in the RTC channel and shares its default with the client.
-const agentUid = String(DEFAULT_AGENT_UID);
+import { browserSession, COOKIE } from '@/lib/dental/state';
+import { createCalendar, createVisit } from '@/lib/dental/calendar';
+import { browserGreeting, browserTools, dentalPrompt, toolOrigin } from '@/lib/dental/tools';
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -47,7 +48,21 @@ export async function POST(request: NextRequest) {
     // AgoraClient authenticates API calls to the Agora Conversational AI service.
     // area: change to Area.EU or Area.AP for European or Asia-Pacific deployments.
     const scenario = getScenarioConfig();
-    const scenarioTools = getScenarioTools();
+    // With a public tool origin, each conversation gets a fresh fictional calendar and a random
+    // patient with an existing booking. Without one, the original conversation-only reminder runs.
+    const origin = toolOrigin();
+    const dental = origin ? browserSession(request, true) : undefined;
+    const visit = dental ? createVisit(createCalendar(), dental.id, 'browser') : undefined;
+    const scenarioTools = origin && visit ? browserTools(origin, visit.calendar, visit.capability) : getScenarioTools();
+    const instructions = visit ? dentalPrompt('browser', visit.patient.first) : getScenarioPrompt(scenario.id);
+    const greeting = visit ? browserGreeting(visit.patient.first) : scenario.greeting;
+
+    // RTM identities span channels under one App ID. Browser UIDs are below 10,000,000.
+    let agentUid: string;
+    do {
+      agentUid = String(randomInt(10_000_000, 0x8000_0000));
+    } while (Number(agentUid) === Number(requester_id));
+
     // The explicit builder avoids the SDK 2.14 / agora-token 2.0.7
     // positional-argument mismatch that otherwise creates a one-second token.
     const token = ConvoAITokenBuilder.buildToken(
@@ -65,8 +80,8 @@ export async function POST(request: NextRequest) {
     // Omit vendor API keys for supported models — AgentKit infers reseller presets on start (see Agora Console / billing).
     const agent = new Agent({
       client,
-      instructions: getScenarioPrompt(scenario.id),
-      greeting: scenario.greeting,
+      instructions,
+      greeting,
       failureMessage: 'Please wait a moment.',
       maxHistory: 50,
       // VAD controls how the agent detects the start and end of a user's turn.
@@ -89,8 +104,8 @@ export async function POST(request: NextRequest) {
         },
       },
       // RTM is required for transcript events in the browser client.
-      // This first version never enables business tools.
-      advancedFeatures: { enable_rtm: true, enable_tools: false },
+      // Business tools are enabled only for the fictional appointment calendar.
+      advancedFeatures: { enable_rtm: true, enable_tools: Boolean(visit) },
       // Required for browser RTM events:
       // - data_channel: 'rtm' enables RTM delivery path for state/metrics/errors
       // - enable_error_message emits AGENT_ERROR payloads
@@ -118,13 +133,13 @@ export async function POST(request: NextRequest) {
       .withLlm(
         new OpenAI({
           model: RUNTIME_PROFILE.reasoning.model,
-          greetingMessage: scenario.greeting,
+          greetingMessage: greeting,
           failureMessage: 'Please wait a moment.',
-          maxHistory: 15,
+          maxHistory: visit ? 50 : 15,
           tools: scenarioTools.length > 0 ? scenarioTools : undefined,
           params: {
             max_tokens: 1024,
-            temperature: 0.7,
+            temperature: visit ? 0.3 : 0.7,
             top_p: 0.95,
           },
         }),
@@ -168,11 +183,15 @@ export async function POST(request: NextRequest) {
 
     const agentId = await session.start();
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       agent_id: agentId,
+      agent_uid: agentUid,
       create_ts: Math.floor(Date.now() / 1000),
       state: 'RUNNING',
+      dental_visit_id: visit?.id,
     } as AgentResponse);
+    if (dental) response.cookies.set(COOKIE, dental.id, { httpOnly: true, sameSite: 'strict', secure: request.nextUrl.protocol === 'https:', path: '/', maxAge: 7200 });
+    return response;
   } catch (error) {
     console.error('Error starting conversation:', error);
     return NextResponse.json(

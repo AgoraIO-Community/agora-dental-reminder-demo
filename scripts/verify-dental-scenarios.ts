@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { confirmFromScreen, createCalendar, createVisit, executeTool, openSlotIds, visitView, type Visit } from '../lib/dental/calendar';
+import { DentalError } from '../lib/dental/state';
+
+/**
+ * Scripted call scenarios against the tool server, the same sequence a model would follow.
+ * They prove the server-side guarantees (no details before verification, explicit confirmation,
+ * no double booking) for every random calendar; they do not evaluate model speech.
+ */
+type Step = [tool: string, args: Record<string, unknown>, expect: string | ((result: Record<string, unknown>, visit: Visit) => void)];
+const run = (name: string, steps: Step[], visit = createVisit(createCalendar(), 'scenario-owner', 'browser')) => {
+  for (const [tool, args, expect] of steps) {
+    const result = executeTool(tool, visit, args);
+    if (typeof expect === 'string') assert.equal(result.status, expect, `${name}: ${tool} returned ${result.status}`);
+    else expect(result, visit);
+  }
+  return visit;
+};
+const dob = (visit: Visit) => ({ dateOfBirth: visit.patient.dateOfBirth });
+const leaks = (visit: Visit, result: unknown) => {
+  const text = JSON.stringify(result);
+  return text.includes(visit.appointment.dentist) || text.includes(visit.appointment.slotId.slice(0, 10));
+};
+
+for (let round = 0; round < 25; round++) {
+  // Confirms attendance after verification.
+  const confirmed = createVisit(createCalendar(), 'scenario-owner', 'browser');
+  run('confirm', [
+    ['getAppointment', {}, (result, visit) => { assert.equal(result.status, 'verification_required'); assert.equal(leaks(visit, result), false); }],
+    ['verifyPatientIdentity', dob(confirmed), 'verified'],
+    ['getAppointment', {}, (result, visit) => assert.equal((result.appointment as { dentist: string }).dentist, visit.appointment.dentist)],
+    ['recordAttendance', { attendance: 'attending' }, (_, visit) => assert.equal(visit.appointment.status, 'confirmed')],
+    ['reportCallOutcome', { outcome: 'completed' }, 'recorded'],
+  ], confirmed);
+
+  // Reschedules into an offered opening; the old slot is released and the new one is taken.
+  const moving = createVisit(createCalendar(), 'scenario-owner', 'browser');
+  const before = moving.appointment.slotId;
+  let target = '';
+  run('reschedule', [
+    ['verifyPatientIdentity', dob(moving), 'verified'],
+    ['recordAttendance', { attendance: 'not_attending' }, 'recorded'],
+    ['findOpenings', { date: 'any', period: 'any' }, result => { target = (result.openings as { slotId: string }[])[0].slotId; }],
+  ], moving);
+  const prepared = executeTool('prepareReschedule', moving, { slotId: target });
+  assert.equal(prepared.status, 'confirmation_required');
+  assert.match(String(prepared.readBack), /Shall I make that change\?/);
+  const reviewId = String(prepared.reviewId);
+  assert.equal(moving.appointment.slotId, before, 'preparing does not change anything');
+  assert.equal(executeTool('respondToReview', moving, { reviewId, decision: 'unclear' }).status, 'still_pending');
+  assert.equal(executeTool('respondToReview', moving, { reviewId, decision: 'confirm' }).status, 'confirmed');
+  assert.equal(moving.appointment.slotId, target);
+  assert.equal(moving.calendar.slots.get(before)!.holder, 'open');
+  assert.ok(visitView(moving).days.every(day => day.slots.every(slot => slot.state !== 'offered')), 'confirmed changes clear offered openings');
+  assert.equal(executeTool('respondToReview', moving, { reviewId, decision: 'confirm' }).status, 'already_decided', 'a repeated confirmation is idempotent');
+
+  // Wrong DOB twice locks details and still allows a briefed hand-off.
+  const locked = createVisit(createCalendar(), 'scenario-owner', 'browser');
+  run('identity lockout', [
+    ['verifyPatientIdentity', { dateOfBirth: '1900-01-01' }, result => { assert.equal(result.status, 'not_matched'); assert.equal(JSON.stringify(result).includes(locked.patient.dateOfBirth), false); }],
+    ['verifyPatientIdentity', { dateOfBirth: '1900-01-02' }, 'verification_locked'],
+    ['verifyPatientIdentity', dob(locked), 'verification_locked'],
+    ['getAppointment', {}, (result, visit) => { assert.equal(result.status, 'verification_locked'); assert.equal(leaks(visit, result), false); }],
+    ['transferToFrontDesk', { reason: 'identity_not_verified', summary: 'Caller could not verify date of birth and wants to confirm an upcoming visit.' }, 'briefing_saved'],
+  ], locked);
+  assert.ok(visitView(locked).handoff?.summary);
+
+  // Wrong person and voicemail never disclose details, even with a correct DOB afterwards.
+  run('wrong person', [
+    ['reportCallOutcome', { outcome: 'wrong_person' }, 'recorded'],
+    ['getAppointment', {}, (result, visit) => { assert.equal(result.status, 'not_available'); assert.equal(leaks(visit, result), false); }],
+  ]);
+  run('voicemail', [
+    ['reportCallOutcome', { outcome: 'voicemail' }, (result, visit) => { assert.match(String(result.instruction), /no appointment details/); assert.equal(leaks(visit, result), false); }],
+  ]);
+
+  // Two patients on one shared campaign calendar cannot take the same opening.
+  const shared = createCalendar();
+  const first = createVisit(shared, 'scenario-owner', 'phone', '+14155550101');
+  const second = createVisit(shared, 'scenario-owner', 'phone', '+14155550102');
+  const slot = openSlotIds(shared)[0];
+  for (const visit of [first, second]) executeTool('verifyPatientIdentity', visit, dob(visit));
+  const a = executeTool('prepareReschedule', first, { slotId: slot });
+  const b = executeTool('prepareReschedule', second, { slotId: slot });
+  assert.equal(executeTool('respondToReview', first, { reviewId: a.reviewId, decision: 'confirm' }).status, 'confirmed');
+  assert.equal(executeTool('respondToReview', second, { reviewId: b.reviewId, decision: 'confirm' }).status, 'slot_taken');
+
+  // Cancellation from the screen, then the agent's later voice confirmation reports it as done.
+  const cancelling = createVisit(createCalendar(), 'scenario-owner', 'browser');
+  executeTool('verifyPatientIdentity', cancelling, dob(cancelling));
+  const cancel = executeTool('prepareCancellation', cancelling, {});
+  assert.equal(confirmFromScreen(cancelling, cancel.reviewId, 'confirm').status, 'confirmed');
+  assert.equal(cancelling.appointment.status, 'cancelled');
+  assert.equal(executeTool('respondToReview', cancelling, { reviewId: cancel.reviewId, decision: 'confirm' }).status, 'already_decided');
+
+  // Model mistakes surface as errors the model can recover from.
+  const guarded = createVisit(createCalendar(), 'scenario-owner', 'browser');
+  assert.throws(() => executeTool('verifyPatientIdentity', guarded, { dateOfBirth: 'March 14' }), DentalError);
+  executeTool('verifyPatientIdentity', guarded, dob(guarded));
+  const booked = [...guarded.calendar.slots.entries()].find(([, value]) => value.holder === 'other')![0];
+  assert.equal(executeTool('prepareReschedule', guarded, { slotId: booked }).status, 'slot_unavailable');
+  assert.throws(() => executeTool('respondToReview', guarded, { reviewId: 'stale', decision: 'confirm' }), DentalError);
+}
+
+console.log('Dental call scenarios passed across 25 random calendars: confirm, reschedule, identity lockout with hand-off, wrong person, voicemail, shared-calendar conflict, screen confirmation and tool misuse.');

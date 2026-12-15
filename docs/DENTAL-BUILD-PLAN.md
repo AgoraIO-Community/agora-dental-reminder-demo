@@ -1,3 +1,5 @@
+> **December 14 implementation update:** The current scope now includes Platform Preview campaigns (single phone or CSV of up to five unique numbers), BYO SIP settings, explicit recipient/time confirmation and a real browser voice fallback. This supersedes earlier no-campaign, mandatory OTP and fixed-allowlist proposals below. See [current implementation and limitations](DENTAL-IMPLEMENTATION.md). These historical planning details are not a claim that Cal.com is implemented.
+
 # Dental outbound reminder build plan
 
 This is a proposed implementation plan. This documentation PR does not enable telephone calls, verification, calendar access or new tools. The current application remains a browser-based fictional reminder conversation. Implementation owner and delivery date are to be assigned.
