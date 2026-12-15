@@ -33,12 +33,30 @@ textarea.dental-input { min-height: 115px; resize: vertical; }
 .dental-settings summary { font-size: 13px; font-weight: 500; }
 .dental-settings details > div { margin-top: 12px; }
 /* Appointment desk: live fictional calendar, review and front desk briefing. */
-/* Desktop: the full desk sits under the agent signal; the compact copy in the session is for small screens. */
+/*
+ * Desktop: the appointment desk is the wide left column; the agent signal and conversation stack on the right,
+ * like the other tool-backed recipes. Only CSS moves them: the voice session keeps its DOM position, so it
+ * never remounts. The sidebar wrapper becomes display: contents so its two children join the workspace grid.
+ */
 @media (min-width: 801px) {
-  .demo-workspace-session:has(.demo-sidebar-extra) { grid-template-columns: minmax(0, 1fr) 340px; gap: 40px; }
-  .demo-workspace-session:has(.demo-sidebar-extra) .demo-sidebar { padding-top: 0; }
-  .demo-workspace-session:has(.demo-sidebar-extra) .demo-signal-canvas { height: 96px; }
-  .demo-sidebar-extra { margin-top: 16px; max-height: calc(100dvh - 260px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .demo-workspace-session:has(.demo-sidebar-extra) {
+    max-width: 1320px;
+    grid-template-columns: minmax(0, 1.3fr) minmax(360px, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 32px;
+    row-gap: 4px;
+    align-items: start;
+  }
+  .demo-workspace-session:has(.demo-sidebar-extra) .demo-sidebar { display: contents; }
+  /* The right column stays in view while the page scrolls the desk. */
+  .demo-workspace-session:has(.demo-sidebar-extra) .demo-agent { grid-column: 2; grid-row: 1; position: sticky; top: 0; z-index: 2; height: 112px; padding-top: 4px; background: var(--background); }
+  .demo-workspace-session:has(.demo-sidebar-extra) .demo-signal-canvas { height: 88px; max-width: 320px; margin-inline: auto; }
+  .demo-workspace-session:has(.demo-sidebar-extra) .demo-agent-copy h2 { font-size: 13px; line-height: 18px; }
+  .demo-workspace-session:has(.demo-sidebar-extra) .demo-main-content { grid-column: 2; grid-row: 2; position: sticky; top: 116px; }
+  .demo-workspace-session:has(.demo-sidebar-extra) .demo-session:not(.demo-session-ended) {
+    --demo-session-height: clamp(420px, calc(100dvh - 260px), 760px);
+  }
+  .demo-sidebar-extra { grid-column: 1; grid-row: 1 / span 2; min-width: 0; }
   .dental-visit[data-variant='compact'] { display: none; }
   .demo-session-feedback:not(:has(> :not(.dental-visit[data-variant='compact']))) { display: none; }
 }
@@ -57,7 +75,28 @@ textarea.dental-input { min-height: 115px; resize: vertical; }
 .dental-when { font-size: 13px; line-height: 19px; margin-top: 4px !important; }
 .dental-when span { color: var(--muted-foreground); white-space: nowrap; }
 .dental-visit-grid { display: grid; gap: 10px; min-width: 0; }
-@container dental-visit (min-width: 640px) { .dental-visit-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; } }
+@container dental-visit (min-width: 960px) { .dental-visit-grid { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: start; } }
+/* Roomy full desk: larger type, calendar cells and spacing once the desk is wide enough. */
+@container dental-visit (min-width: 520px) {
+  .dental-visit[data-variant='full'] { gap: 14px; }
+  .dental-visit[data-variant='full'] .dental-card { padding: 20px 22px; }
+  .dental-visit[data-variant='full'] .dental-summary h3 { font-size: 20px; line-height: 26px; }
+  .dental-visit[data-variant='full'] .dental-calendar-card h3, .dental-visit[data-variant='full'] .dental-events h3 { font-size: 15px; }
+  .dental-visit[data-variant='full'] .dental-when { font-size: 15px; line-height: 22px; margin-top: 6px !important; }
+  .dental-visit[data-variant='full'] .dental-roleplay { font-size: 13px; padding: 8px 12px; margin-bottom: 14px !important; }
+  .dental-visit[data-variant='full'] .dental-chips { margin-top: 14px; }
+  .dental-visit[data-variant='full'] .dental-chips .dental-mode, .dental-visit[data-variant='full'] .dental-status { font-size: 12px; padding: 4px 10px; }
+  .dental-visit[data-variant='full'] .dental-review { margin-top: 16px; padding: 14px 16px; font-size: 14px; line-height: 21px; }
+  .dental-visit[data-variant='full'] .dental-handoff { margin-top: 14px; padding: 12px 14px; font-size: 13px; line-height: 19px; }
+  .dental-visit[data-variant='full'] .dental-offered { font-size: 13px; }
+  .dental-visit[data-variant='full'] .dental-calendar { margin-top: 14px; gap: 5px; font-size: 12px; line-height: 16px; }
+  .dental-visit[data-variant='full'] .dental-calendar-row { grid-template-columns: 84px repeat(7, minmax(0, 1fr)); gap: 5px; }
+  .dental-visit[data-variant='full'] .dental-slot { height: 24px; border-radius: 5px; }
+  .dental-visit[data-variant='full'] .dental-legend { gap: 6px 8px; margin-top: 14px !important; font-size: 12px; }
+  .dental-visit[data-variant='full'] .dental-legend span { width: 18px; height: 12px; }
+  .dental-visit[data-variant='full'] .dental-events ol { gap: 10px; font-size: 13px; line-height: 19px; }
+  .dental-visit[data-variant='full'] .dental-events code { font-size: 11px; }
+}
 .dental-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
 .dental-chips .dental-mode { padding: 3px 8px; font-size: 11px; }
 .dental-mode[data-state='declined'] { color: var(--destructive); border-color: var(--destructive); }

@@ -51,6 +51,7 @@ for (let round = 0; round < 25; round++) {
   assert.equal(executeTool('respondToReview', moving, { reviewId, decision: 'confirm' }).status, 'confirmed');
   assert.equal(moving.appointment.slotId, target);
   assert.equal(moving.calendar.slots.get(before)!.holder, 'open');
+  assert.ok(visitView(moving).days.every(day => day.slots.every(slot => slot.state !== 'offered')), 'confirmed changes clear offered openings');
   assert.equal(executeTool('respondToReview', moving, { reviewId, decision: 'confirm' }).status, 'already_decided', 'a repeated confirmation is idempotent');
 
   // Wrong DOB twice locks details and still allows a briefed hand-off.

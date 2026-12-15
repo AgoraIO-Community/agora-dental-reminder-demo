@@ -206,6 +206,7 @@ function decide(visit: Visit, reviewId: unknown, decision: unknown, source: 'voi
     visit.attendance = 'not_attending';
   }
   visit.review = undefined;
+  visit.offered = [];
   visit.lastDecision = { reviewId: review.id, result: 'confirmed' };
   changed(visit, source === 'screen' ? 'screenConfirm' : 'respondToReview', review.kind === 'reschedule' ? `Moved to ${spokenSlot(calendar, visit.appointment.slotId)}` : 'Appointment cancelled');
   return { status: 'confirmed', appointment: appointmentView(visit), instruction: 'Tell the caller the change is saved in this demo calendar. No real clinic record changed.' };

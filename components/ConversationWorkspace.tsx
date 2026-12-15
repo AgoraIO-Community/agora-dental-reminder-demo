@@ -16,7 +16,7 @@ export function ConversationWorkspace({
   aside,
 }: {
   children: ReactNode;
-  /** Optional task panel shown under the agent signal on desktop. */
+  /** Optional task panel. Its page CSS places it (Dental: the wide desktop column beside the conversation). */
   aside?: ReactNode;
   activity: AgentSignalSnapshot;
   scenario: ScenarioPresentation;

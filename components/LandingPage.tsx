@@ -116,6 +116,14 @@ export default function LandingPage() {
   const [dentalVisitId, setDentalVisitId] = useState<string | undefined>();
   const dentalVisits = useDentalVisits(Boolean(dentalVisitId));
   const dentalVisit = dentalVisits.find(visit => visit.id === dentalVisitId);
+  // A choice made on screen is sent to the agent as a short caller message so the conversation follows it.
+  const agentUid = agoraData?.agentUid;
+  const tellAgent = useCallback((text: string) => {
+    if (!agentUid) return;
+    void import('agora-agent-client-toolkit').then(({ AgoraVoiceAI, ChatMessageType, ChatMessagePriority }) =>
+      AgoraVoiceAI.getInstance().chat(String(agentUid), { messageType: ChatMessageType.TEXT, priority: ChatMessagePriority.INTERRUPTED, responseInterruptable: true, text }),
+    ).catch(() => { /* The screen state is already saved; the agent also learns it from respondToReview. */ });
+  }, [agentUid]);
 
   const handleStartConversation = async () => {
     if (isLoading || showConversation) return;
@@ -365,7 +373,7 @@ export default function LandingPage() {
             : activity
         }
         inspection={inspection}
-        aside={(showConversation || ended) && dentalVisit ? <DentalVisitPanel visit={dentalVisit} live={!ended} /> : undefined}
+        aside={(showConversation || ended) && dentalVisitId ? (dentalVisit ? <DentalVisitPanel visit={dentalVisit} live={!ended} onDecided={tellAgent} /> : <p className="dental-card dental-muted" role="status">Loading the fictional appointment…</p>) : undefined}
       >
         {ended ? (
           <section className="demo-session demo-session-ended">
@@ -438,7 +446,7 @@ export default function LandingPage() {
                   }
                   feedback={
                     <>
-                      <DentalVisitPanel visit={dentalVisit} variant="compact" />
+                      <DentalVisitPanel visit={dentalVisit} variant="compact" onDecided={tellAgent} />
                       {agentJoinError && (
                         <Alert variant="destructive">
                           <AlertDescription>
