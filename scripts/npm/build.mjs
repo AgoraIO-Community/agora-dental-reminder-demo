@@ -9,6 +9,7 @@ const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 
 const rootFiles = new Set(['package.json', 'pnpm-lock.yaml', 'env.local.example', 'README.md', 'README.zh-CN.md', 'README.ja.md', 'AGENTS.md', 'CLAUDE.md', 'ARCHITECTURE.md', 'RECIPE.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'Dockerfile', '.dockerignore', '.gitignore', '.gitattributes', '.npmrc', '.nvmrc', '.vercelignore', 'components.json', 'eslint.config.mjs', 'next.config.mjs', 'postcss.config.mjs', 'tsconfig.json', 'vercel.json']);
 const roots = new Set(['app', 'components', 'lib', 'types', 'styles', 'ui', 'public', 'scripts']);
 const workflows = new Set(['.github/workflows/ci.yml', '.github/workflows/docker.yml']);
+const recipeDocs = new Set(['docs/recipe-cover.webp', 'docs/DENTAL-IMPLEMENTATION.md']);
 
 try {
   if (Number(process.versions.node.split('.')[0]) !== 24) throw new Error('Build with Node.js 24.');
@@ -27,7 +28,7 @@ try {
   const tracked = git('ls-files', '-z').split('\0').filter(Boolean);
   const selected = tracked.filter(file => {
     const parts = file.split('/');
-    return (rootFiles.has(file) || roots.has(parts[0]) || workflows.has(file) || file === 'docs/recipe-cover.webp') &&
+    return (rootFiles.has(file) || roots.has(parts[0]) || workflows.has(file) || recipeDocs.has(file) || (file.startsWith('.github/images/') && /\.(?:png|jpe?g|webp)$/i.test(file))) &&
       !file.startsWith('scripts/npm/') &&
       !parts.some(part => /^(?:\.env(?:\.|$)|node_modules$|\.git$|\.next(?:-|$)|\.vercel$|\.pnpm-store$|\.scenario-data$|evidence$|coverage$|__screenshots__$)/i.test(part)) &&
       !/\.(?:log|tgz|tsbuildinfo|woff2?|ttf|otf)$/i.test(file);
