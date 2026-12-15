@@ -23,9 +23,8 @@ import { ScenarioInspector } from './ScenarioInspector';
 import { ConversationPanel } from './agent-ui/conversation-panel';
 import { ErrorBoundary } from './ErrorBoundary';
 import { LoadingSkeleton } from './LoadingSkeleton';
-import {
-  QuickstartPreCallCard,
-} from './QuickstartPreCallCard';
+import { DentalCallLauncher } from './DentalCallLauncher';
+import { DentalVisitPanel, useDentalVisits } from './DentalVisitPanel';
 import { ConversationWorkspace } from './ConversationWorkspace';
 
 // Dynamically import the ConversationComponent with ssr disabled
@@ -114,6 +113,9 @@ export default function LandingPage() {
   const [endedByTimeout, setEndedByTimeout] = useState(false);
   const [sessionTimeRemaining, setSessionTimeRemaining] = useState(SESSION_LIMIT_MS / 1000);
   const stopInFlight = useRef(false);
+  const [dentalVisitId, setDentalVisitId] = useState<string | undefined>();
+  const dentalVisits = useDentalVisits(Boolean(dentalVisitId));
+  const dentalVisit = dentalVisits.find(visit => visit.id === dentalVisitId);
 
   const handleStartConversation = async () => {
     if (isLoading || showConversation) return;
@@ -130,6 +132,7 @@ export default function LandingPage() {
     setSessionTimeRemaining(SESSION_LIMIT_MS / 1000);
     setError(null);
     setAgentJoinError(false);
+    setDentalVisitId(undefined);
 
     try {
       // 1. Fetch RTC token + channel
@@ -164,6 +167,7 @@ export default function LandingPage() {
             }
             const agent = (await res.json()) as AgentResponse;
             if (!agent.agent_uid) setAgentJoinError(true);
+            setDentalVisitId(agent.dental_visit_id);
             return agent;
           })
           .catch((err) => {
@@ -361,6 +365,7 @@ export default function LandingPage() {
             : activity
         }
         inspection={inspection}
+        aside={(showConversation || ended) && dentalVisit ? <DentalVisitPanel visit={dentalVisit} live={!ended} /> : undefined}
       >
         {ended ? (
           <section className="demo-session demo-session-ended">
@@ -382,14 +387,16 @@ export default function LandingPage() {
               voiceState="ended"
               className="demo-conversation"
             />
+            <DentalVisitPanel visit={dentalVisit} live={false} variant="compact" />
             <div className="demo-ended-actions">
               <Button variant="outline" onClick={handleStartConversation}>Start again</Button>
+              <Button variant="ghost" onClick={() => setEnded(false)}>Back to reminders</Button>
               <Button onClick={openBuild}>Build Now</Button>
             </div>
             <PostCallFeedback />
           </section>
         ) : !showConversation ? (
-          <QuickstartPreCallCard
+          <DentalCallLauncher
             scenario={scenario}
             isLoading={isLoading}
             error={error}
@@ -431,6 +438,7 @@ export default function LandingPage() {
                   }
                   feedback={
                     <>
+                      <DentalVisitPanel visit={dentalVisit} variant="compact" />
                       {agentJoinError && (
                         <Alert variant="destructive">
                           <AlertDescription>

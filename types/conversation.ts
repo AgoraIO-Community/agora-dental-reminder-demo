@@ -26,6 +26,8 @@ export interface AgentResponse {
   agent_id: string;
   create_ts: number;
   state: string;
+  /** Present when the fictional appointment calendar and tools are enabled. */
+  dental_visit_id?: string;
 }
 
 export interface AgoraRenewalTokens {
