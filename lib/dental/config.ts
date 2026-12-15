@@ -8,10 +8,10 @@ export function parseConfig(body: Record<string, unknown>): PhoneConfig {
     const hostname = String(body.hostname ?? '').trim().toLowerCase();
     if (!/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/.test(hostname))
         throw new DentalError('Enter the SIP trunk hostname without a protocol or path.');
-    const transport = body.transport ?? 'tls';
+    const transport = body.transport || 'tls';
     if (!['tls', 'tcp', 'udp'].includes(String(transport)))
         throw new DentalError('Unsupported SIP transport.');
-    const port = Number(body.port ?? (transport === 'tls' ? 5061 : 5060));
+    const port = Number(body.port || (transport === 'tls' ? 5061 : 5060));
     if (!Number.isInteger(port) || port < 1 || port > 65535)
         throw new DentalError('Invalid SIP port.');
     const username = String(body.username ?? '').trim(), password = String(body.password ?? '');
