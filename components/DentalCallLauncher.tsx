@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Loader2, Mic, Phone, Settings2 } from 'lucide-react';
+import { ArrowUpRight, CalendarCheck, CalendarClock, CalendarX, Loader2, Mic, Phone, Settings2, ShieldCheck } from 'lucide-react';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { UseCaseRequestLink } from './DemoFeedback';
@@ -134,14 +134,36 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
   };
   const timeLabel = (value: string | null) => value ? new Date(value).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) : 'As soon as you confirm';
 
-  return <section className="demo-welcome dental-launcher">
-    <div className="dental-launcher-top"><span className="dental-eyebrow">Agora Harbor Dental · Boston</span><Button size="sm" variant="ghost" onClick={() => setSettingsOpen(true)}><Settings2 size={16} /> Settings</Button></div>
-    <h2>{scenario.name}</h2>
-    <p className="demo-lead">A friendly reminder, a quick attendance check, and help with the next step.</p>
+  const tools = bootstrap?.toolsEnabled;
+  const examples = [
+    { icon: CalendarCheck, title: 'Confirm attendance', text: 'I’ll be there. When should I arrive?' },
+    { icon: CalendarClock, title: 'Reschedule', text: tools ? 'Do you have an opening next Friday morning?' : 'I’d prefer a Friday morning instead.' },
+    { icon: CalendarX, title: 'Cancel a visit', text: 'I can’t make it. Can we cancel this visit?' },
+  ];
+
+  return <section className="dental-launcher">
+    <div className="dental-hero">
+      <div className="dental-intro">
+        <h2>{scenario.name}</h2>
+        <p>{tools
+          ? 'Talk to Riley at Agora Harbor Dental. Confirm, move or cancel a visit on a fictional clinic calendar.'
+          : 'Practice a reminder call with Riley at Agora Harbor Dental. Discuss your plans without changing any appointments.'}</p>
+        <div className="dental-hero-actions">
+          <Button disabled={isLoading} aria-busy={isLoading} onClick={onStart}>
+            {isLoading ? <Loader2 className="animate-spin" /> : <Mic />}
+            {isLoading ? 'Connecting…' : 'Start browser reminder'}
+          </Button>
+          <Button variant="outline" onClick={onBuild}>Build Now <ArrowUpRight /></Button>
+        </div>
+        <p className="dental-hint">Microphone required · 10-minute session · No phone call</p>
+        {error && <div className="dental-error" role="alert">{error}</div>}
+      </div>
+      <div className="dental-art" aria-hidden="true" />
+    </div>
     {!bootstrap && !loadError ? <p role="status" className="demo-note">Checking call configuration…</p> : null}
     {loadError ? <div className="dental-error" role="alert">{loadError} Reload to retry configuration.</div> : null}
-    {bootstrap?.mode === 'incomplete' ? <div className="dental-error" role="alert">Phone setup is incomplete: {bootstrap.configuration.missing.join(', ')}. Complete Settings or try browser practice below.</div> : null}
-    {bootstrap?.mode === 'phone' ? <div className="dental-card">
+    {bootstrap?.mode === 'incomplete' ? <div className="dental-error" role="alert">Phone setup is incomplete: {bootstrap.configuration.missing.join(', ')}. Check phone settings or start a browser reminder.</div> : null}
+    {bootstrap?.mode === 'phone' ? <div className="dental-card dental-outbound">
       <div className="dental-section-title"><h3>Send a reminder call</h3><span className="dental-mode"><Phone size={13} /> Phone ready</span></div>
       <p className="dental-muted">Real calls using your configured phone service. Only call numbers you have permission to test.</p>
       {!bootstrap.toolsEnabled && <p className="demo-note">General reminders only. Calendar tools are unavailable, so calls cannot confirm or change appointments.</p>}
@@ -156,7 +178,7 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
       </div> : <div className="dental-form">
         <div className="dental-tabs" aria-label="Recipient input"><Button size="sm" variant="ghost" aria-pressed={inputMode === 'single'} onClick={() => setInputMode('single')}>One phone</Button><Button size="sm" variant="ghost" aria-pressed={inputMode === 'csv'} onClick={() => setInputMode('csv')}>CSV · up to 5</Button></div>
         {inputMode === 'single' ? <label className="dental-field"><span>Phone number</span><input className="dental-input" type="tel" autoComplete="tel" placeholder="+14155550100" value={phone} onChange={event => setPhone(event.target.value)} /><small>Include country code. This will place a real call.</small></label> : <div className="dental-field"><label htmlFor="dental-csv">Phone list</label><textarea id="dental-csv" className="dental-input" placeholder={'phone,name\n+14155550100,Alex'} value={csv} onChange={event => setCsv(event.target.value)} /><input aria-label="Upload phone list CSV" className="dental-input" type="file" accept=".csv,text/csv" onChange={async event => { const file = event.target.files?.[0]; if (!file) return; if (file.size > 10_000) { setActionError('Use a CSV smaller than 10 KB.'); return; } setCsv(await file.text()); }} /><small>Columns: phone and optional name. Five unique numbers is this demo’s limit, not an Agora limit.</small></div>}
-        <label className="dental-field"><span>When should we call?</span><select className="dental-input" value={delay} onChange={event => setDelay(event.target.value)}><option value="0">Now</option>{[1, 2, 3, 4, 5].map(minutes => <option key={minutes} value={minutes}>In {minutes} minute{minutes > 1 ? 's' : ''}</option>)}</select><small>Choose a start within five minutes. Times are rounded to a whole minute in {zone}; review the exact time next.</small></label>
+        <label className="dental-field"><span>When should we call?</span><select className="dental-input" value={delay} onChange={event => setDelay(event.target.value)}><option value="0">Now</option>{[1, 2, 3, 4, 5].map(minutes => <option key={minutes} value={minutes}>In {minutes} minute{minutes > 1 ? 's' : ''}</option>)}</select><small>Choose a time within five minutes. Review the exact minute in {zone} before calling.</small></label>
         <div><Button disabled={busy} onClick={makeReview}>Review call list</Button></div>
       </div>}
     </div> : null}
@@ -171,7 +193,21 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
     {bootstrap?.toolsEnabled && visits.filter(visit => visit.channel === 'phone').map(visit => <div className="dental-card" key={visit.id}><div className="dental-section-title"><h3>Call to {visit.phone}</h3><span className="dental-muted">Answer as {visit.patient.name}, born {visit.patient.dateOfBirth}</span></div><DentalVisitPanel visit={visit} /></div>)}
     {streamLost ? <p className="dental-error" role="status">Live status disconnected. Reconnecting automatically; the last status may be out of date.</p> : null}
     {actionError ? <div className="dental-error" role="alert">{actionError}</div> : null}
-    <div className="dental-card"><div className="dental-section-title"><h3>{bootstrap?.mode === 'phone' ? 'Or practice in your browser' : 'Try a browser reminder'}</h3><span className="dental-mode"><Mic size={13} /> Voice practice</span></div><p className="dental-muted">{bootstrap?.toolsEnabled ? 'Riley calls you about a random fictional appointment. Verify your birth date, then confirm, move or cancel it on a live demo calendar. No phone call is placed.' : 'Practice a reminder with Riley. No phone call is placed and no appointment changes are saved.'}</p><div className="dental-actions"><Button disabled={isLoading} aria-busy={isLoading} onClick={onStart}>{isLoading ? <Loader2 className="animate-spin" /> : <Mic size={16} />}{isLoading ? 'Connecting…' : 'Start browser reminder'}</Button><Button variant="outline" onClick={onBuild}>Build Now</Button></div><p className="demo-note">Microphone required. Browser sessions end after 10 minutes.</p>{error ? <div className="dental-error" role="alert">{error}</div> : null}</div>
+    <section className="dental-examples" aria-labelledby="dental-prompts">
+      <h3 id="dental-prompts">Try saying</h3>
+      <ul>{examples.map(({ icon: Icon, title, text }) => (
+        <li key={title}>
+          <h4><Icon size={18} aria-hidden="true" />{title}</h4>
+          <p>“{text}”</p>
+        </li>
+      ))}</ul>
+    </section>
+    <footer className="dental-options">
+      <Button size="sm" variant="ghost" onClick={() => setSettingsOpen(true)}>
+        <Settings2 /> Phone settings
+      </Button>
+      <p><ShieldCheck size={16} aria-hidden="true" />{tools ? 'Demo appointments only. No clinic records change.' : 'Conversation only. No changes are saved.'}</p>
+    </footer>
     <UseCaseRequestLink onOpen={onRequestUseCase} />
     <Dialog open={settingsOpen} onOpenChange={open => { if (saving) return; setSettingsOpen(open); if (!open) { setSettings(emptySettings); setSettingsError(''); } }}><DialogContent className="dental-settings"><DialogHeader><DialogTitle>Phone service settings</DialogTitle><DialogDescription>Bring your Twilio SIP trunk. These settings stay on the server for this browser session and expire when it restarts. No credentials are saved in browser storage.</DialogDescription></DialogHeader>
       <form className="dental-form" onSubmit={event => { event.preventDefault(); void saveSettings(); }}>

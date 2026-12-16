@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CalendarDays, Headset, ShieldCheck, ShieldX, UserRound } from 'lucide-react';
+import { CalendarDays, ChevronDown, Headset, ShieldCheck, ShieldX, UserRound } from 'lucide-react';
 import { Button } from './ui/button';
 
 export type DentalVisit = {
@@ -88,11 +88,11 @@ export function DentalVisitPanel({ visit, live = true, variant = 'full', onDecid
     </div>
     <p className="dental-legend" aria-hidden="true"><span data-state="mine" />Appointment<span data-state="offered" />Offered<span data-state="open" />Open<span data-state="booked" />Booked</p>
   </div>;
-  const events = visit.events.length ? <div className="dental-card dental-events"><h3>Agent actions</h3><ol>{visit.events.slice(-8).reverse().map(event => <li key={`${event.at}-${event.tool}`}><code>{event.tool}</code><span>{event.detail}</span></li>)}</ol></div> : null;
+  const events = visit.events.length ? <details className="dental-card dental-events"><summary>Agent actions ({visit.events.length})<ChevronDown size={16} /></summary><ol>{[...visit.events].reverse().map(event => <li key={`${event.at}-${event.tool}`}><code>{event.tool}</code><span>{event.detail}</span></li>)}</ol></details> : null;
   return <section className="dental-visit" data-variant={variant} aria-label="Appointment desk">
     {summary}
     {variant === 'compact'
-      ? <details className="dental-more"><summary>Calendar{visit.events.length ? ` and ${visit.events.length} agent action${visit.events.length > 1 ? 's' : ''}` : ''}</summary><div className="dental-more-body">{calendar}{events}</div></details>
+      ? <details className="dental-more"><summary>Calendar{visit.events.length ? ` and ${visit.events.length} agent action${visit.events.length > 1 ? 's' : ''}` : ''}<ChevronDown size={16} /></summary><div className="dental-more-body">{calendar}{events}</div></details>
       : <div className="dental-visit-grid">{calendar}{events}</div>}
   </section>;
 }
