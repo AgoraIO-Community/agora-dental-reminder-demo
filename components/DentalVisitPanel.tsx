@@ -77,7 +77,7 @@ export function DentalVisitPanel({ visit, live = true, variant = 'full', onDecid
     </ul>
     {visit.review ? <div className="dental-review" role="status" aria-live="polite"><p>{compact ? (visit.review.kind === 'cancel' ? 'Cancel this visit?' : (visit.review.slotId ? `Move to ${slotLabel(visit.review.slotId)}?` : visit.review.readBack)) : visit.review.readBack}</p>{live ? <div className="dental-actions"><Button size="sm" disabled={busy} onClick={() => decide('confirm')}>{visit.review.kind === 'cancel' ? 'Confirm cancellation' : 'Confirm new time'}</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => decide('decline')}>Keep original</Button></div> : null}</div> : null}
     {!visit.review && offered.length && !compact ? <p className="dental-offered" role="status">Offered: {offered.join(', ')}</p> : null}
-    {visit.handoff ? <div className="dental-handoff"><Headset size={15} aria-hidden="true" /><div><strong>Front desk briefed · {label(visit.handoff.reason)}</strong>{compact ? null : <p>{visit.handoff.summary}</p>}</div></div> : null}
+    {visit.handoff ? <div className="dental-handoff"><Headset size={15} aria-hidden="true" /><div><strong>Front desk summary saved · {label(visit.handoff.reason)}</strong>{compact ? null : <p>{visit.handoff.summary}</p>}</div></div> : null}
     {error ? <div className="dental-error" role="alert">{error}</div> : null}
   </div>;
   const calendar = <div className="dental-card dental-calendar-card">

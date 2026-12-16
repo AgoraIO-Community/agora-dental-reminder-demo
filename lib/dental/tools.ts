@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { LlmTool } from 'agora-agents';
 import type { V3 } from 'agora-platform';
-import { ATTENDANCE, CALL_OUTCOMES, CLINIC, TIME_ZONE, TRANSFER_REASONS, type Calendar } from './calendar';
+import { ATTENDANCE, CALL_OUTCOMES, CLINIC, TIME_ZONE, TRANSFER_REASONS, canTransfer, type Calendar } from './calendar';
 import { getConversationContext } from '../prompt-context';
 
 const runtime = globalThis as typeof globalThis & { dentalToolSecret?: string };
@@ -21,9 +21,9 @@ export function toolSpecs(calendar: Calendar): Spec[] {
     { name: 'findOpenings', description: 'Find open appointment times. Use any for no date preference.', properties: { date: { type: 'string', description: 'any, or a New York date YYYY-MM-DD' }, period: { type: 'string', enum: ['any', 'morning', 'afternoon'] } } },
     { name: 'prepareReschedule', description: 'Prepare moving the appointment to an opening returned by findOpenings. Does not change anything until respondToReview confirms.', properties: { slotId: { type: 'string', enum: slotIds, description: 'slotId from findOpenings; never say it aloud' } } },
     { name: 'prepareCancellation', description: 'Prepare cancelling the appointment. Does not change anything until respondToReview confirms.', properties: {} },
-    { name: 'respondToReview', description: 'Record the caller\'s answer to the latest readBack. confirm only for a clear yes to exactly that change; change if they want something different; unclear if you cannot tell.', properties: { reviewId: { type: 'string' }, decision: { type: 'string', enum: ['confirm', 'decline', 'change', 'unclear'] } } },
-    { name: 'transferToFrontDesk', description: 'Brief the front desk before handing the caller to a person. Use when they ask for a person, verification failed, or they have clinical, billing or insurance questions, after they agree.', properties: { reason: { type: 'string', enum: [...TRANSFER_REASONS] }, summary: { type: 'string', description: 'One or two sentences for staff: who, what they need, what was already done. No date of birth.' } } },
-    { name: 'reportCallOutcome', description: 'Record how the call ended: wrong person, voicemail, declined to talk, asked to be called back later, or completed.', properties: { outcome: { type: 'string', enum: [...CALL_OUTCOMES] } } },
+    { name: 'respondToReview', description: 'Answer the latest readBack. Use confirm for a clear yes, decline for no or keeping the current appointment, change only for an explicit request for a different option, and unclear for an ambiguous answer.', properties: { reviewId: { type: 'string' }, decision: { type: 'string', enum: ['confirm', 'decline', 'change', 'unclear'] } } },
+    { name: 'transferToFrontDesk', description: 'Save a front desk summary with consent. Only transfer when the result explicitly enables it. Saving alone never notifies anyone.', properties: { reason: { type: 'string', enum: [...TRANSFER_REASONS] }, summary: { type: 'string', description: 'One or two sentences for staff: who, what they need, what was already done. No date of birth.' } } },
+    { name: 'reportCallOutcome', description: 'Silently close the reminder when the caller ends the conversation. Use declined only for refusing the reminder itself. Declining an optional change or help after the reminder counts as completed.', properties: { outcome: { type: 'string', enum: [...CALL_OUTCOMES] } } },
   ];
 }
 
@@ -84,11 +84,16 @@ export function dentalPrompt(channel: 'browser' | 'phone', firstName: string, no
     '4. After verification, call getAppointment and give the reminder in one or two sentences: visit, dentist, weekday, date and time. If the status is unconfirmed, ask whether they can make it. If it is already confirmed, ask whether anything has changed.',
     '5. Attending: call recordAttendance with attending and mention arriving ten minutes early. Not attending: call recordAttendance with not_attending, then offer to reschedule or cancel.',
     '6. Rescheduling: ask for a preferred day or morning or afternoon, call findOpenings, and offer two or three times. When they choose, call prepareReschedule, read readBack word for word and wait. Pass their answer to respondToReview. Cancelling works the same way with prepareCancellation. Never say a change is done until respondToReview returns confirmed. If the caller says they confirmed, cancelled or kept the original on screen, do not read back again: call getAppointment and state the current appointment in one sentence.',
-    '7. Hand-off: if they ask for a person, verification is locked, or they ask clinical, billing or insurance questions, offer the front desk. When they agree, call transferToFrontDesk with a short briefing, then follow its instruction.',
+    'Keeping the current time by voice or on screen settles the decision. For a spoken refusal use decline. Acknowledge the unchanged booking once. Never ask again or suggest alternatives unless the caller requests one.',
+    'After a cancellation by voice or screen, acknowledge it once. Never offer to reschedule or look up openings for a cancelled appointment. If asked for a new time, explain that a new booking requires the front desk.',
+    '7. If they request a person, verification is locked, or they ask clinical, billing or insurance questions, follow the front desk policy. Only with consent, call transferToFrontDesk with a short summary and follow its instruction.',
+    canTransfer(channel)
+      ? 'Front desk policy: offer a live transfer. Save the summary first and wait for the transfer instruction.'
+      : 'Front desk policy: this demo can only save a summary on screen. Explain this before asking for consent. Never imply that staff received details, will call back or can join the call.',
     '8. Emergencies: if the caller describes severe pain, swelling, bleeding or trouble breathing, tell them to call 911 or seek urgent care now, and offer the front desk.',
-    '9. Close by restating the final appointment status in one sentence, call reportCallOutcome with completed (or declined if they did not want to talk), and say goodbye.',
+    '9. After an appointment decision, say only the result and wait. When the caller says goodbye or declines further help, silently call reportCallOutcome with completed and give a short goodbye. Use declined only if they refuse the reminder itself.',
     '# Rules',
-    'Ask one question per turn and keep turns to one or two short sentences. Speak times as words, for example two PM. Never read slot IDs, review IDs, capabilities or tool field names aloud.',
+    'Use at most one question per turn and keep turns to one or two short sentences. Speak times as words, for example two PM. Keep all internal actions silent. Never narrate logging, reporting or tool calls. Never read IDs or capabilities aloud.',
     'Use only facts returned by tools. Do not invent openings, prices, insurance coverage or preparation instructions. Do not collect anything beyond a date of birth for verification: no insurance, payment, symptoms or medical history.',
     'If a tool returns an error or instruction, follow it. If a tool fails, apologize once and offer the front desk.',
     getConversationContext(TIME_ZONE, now),

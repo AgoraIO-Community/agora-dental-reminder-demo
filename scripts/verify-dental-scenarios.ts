@@ -62,7 +62,11 @@ for (let round = 0; round < 25; round++) {
     ['verifyPatientIdentity', { dateOfBirth: '1900-01-02' }, 'verification_locked'],
     ['verifyPatientIdentity', dob(locked), 'verification_locked'],
     ['getAppointment', {}, (result, visit) => { assert.equal(result.status, 'verification_locked'); assert.equal(leaks(visit, result), false); }],
-    ['transferToFrontDesk', { reason: 'identity_not_verified', summary: 'Caller could not verify date of birth and wants to confirm an upcoming visit.' }, 'briefing_saved'],
+    ['transferToFrontDesk', { reason: 'identity_not_verified', summary: 'Caller could not verify date of birth and wants to confirm an upcoming visit.' }, result => {
+      assert.equal(result.status, 'briefing_saved');
+      assert.equal(result.liveTransfer, false);
+      assert.match(String(result.instruction), /no staff member was notified/i);
+    }],
   ], locked);
   assert.ok(visitView(locked).handoff?.summary);
 
@@ -116,13 +120,36 @@ for (let round = 0; round < 25; round++) {
   assert.equal(openSlotIds(shared).includes(slot), false);
   assert.equal(visitView(second).appointment.slotId, slot);
 
+  // A clear refusal ends the review. A request for a different time remains actionable.
+  const keep = executeTool('prepareCancellation', second, {});
+  const kept = executeTool('respondToReview', second, { reviewId: keep.reviewId, decision: 'decline' });
+  assert.equal(kept.status, 'kept_original');
+  assert.match(String(kept.instruction), /without asking/i);
+  assert.equal(visitView(second).review, null);
+  assert.equal(visitView(second).appointment.slotId, slot);
+  const revise = executeTool('prepareReschedule', second, { slotId: openSlotIds(shared)[0] });
+  assert.equal(executeTool('respondToReview', second, { reviewId: revise.reviewId, decision: 'change' }).status, 'needs_new_choice');
+
   // Cancellation from the screen, then the agent's later voice confirmation reports it as done.
   const cancelling = createVisit(createCalendar(), 'scenario-owner', 'browser');
   executeTool('verifyPatientIdentity', cancelling, dob(cancelling));
   const cancel = executeTool('prepareCancellation', cancelling, {});
-  assert.equal(confirmFromScreen(cancelling, cancel.reviewId, 'confirm').status, 'confirmed');
+  const cancelled = confirmFromScreen(cancelling, cancel.reviewId, 'confirm');
+  assert.equal(cancelled.status, 'confirmed');
+  assert.match(cancelled.instruction, /new booking/i);
+  const afterCancel = executeTool('findOpenings', cancelling, { date: 'any', period: 'any' });
+  assert.equal(afterCancel.status, 'already_cancelled');
+  assert.equal(afterCancel.openings, undefined);
+  assert.match(String(executeTool('getAppointment', cancelling, {}).instruction), /new booking/i);
+  assert.match(String(executeTool('respondToReview', cancelling, { reviewId: cancel.reviewId, decision: 'confirm' }).instruction), /new booking/i);
   assert.equal(cancelling.appointment.status, 'cancelled');
   assert.equal(executeTool('respondToReview', cancelling, { reviewId: cancel.reviewId, decision: 'confirm' }).status, 'already_decided');
+  // Declining optional help after the cancellation is not declining the reminder.
+  executeTool('reportCallOutcome', cancelling, { outcome: 'declined' });
+  assert.equal(visitView(cancelling).outcome, 'completed');
+  const refusal = createVisit(createCalendar(), 'scenario-owner', 'browser');
+  executeTool('reportCallOutcome', refusal, { outcome: 'declined' });
+  assert.equal(visitView(refusal).outcome, 'declined');
 
   // Model mistakes surface as errors the model can recover from.
   const guarded = createVisit(createCalendar(), 'scenario-owner', 'browser');
