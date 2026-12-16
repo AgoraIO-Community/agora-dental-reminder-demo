@@ -19,7 +19,7 @@ Hear a fictional Boston dental appointment reminder and discuss attendance, canc
 
 ## Outbound phone mode (development branch)
 
-This branch adds BYO Twilio SIP configuration, single-number or CSV campaigns (up to five), scheduling within five minutes, signed lifecycle callbacks and a fictional clinic calendar. With `AGENT_TOOL_SERVER_URL` set, browser and phone calls share one tool set: each call gets a random patient and existing booking, verifies date of birth before sharing details, records attendance, reschedules or cancels after an explicit read-back, briefs a front desk hand-off and records wrong-person or voicemail outcomes. Browser voice below remains available without telephony. Calendar state is ephemeral server memory and requires one long-lived server; it does not support multiple serverless instances. Cal.com is not connected. See [setup, architecture and limitations](docs/DENTAL-IMPLEMENTATION.md).
+This branch adds BYO Twilio SIP configuration, single-number or CSV campaigns (up to five), scheduling within five minutes, signed lifecycle callbacks and a fictional clinic calendar. With `AGENT_TOOL_SERVER_URL` set to a valid public HTTPS origin, browser and phone calls share one tool set: each call gets a random patient and existing booking, verifies date of birth before sharing details, records attendance, reschedules or cancels after an explicit read-back, briefs a front desk hand-off and records wrong-person or voicemail outcomes. Browser voice below remains available without telephony. Calendar state is ephemeral server memory and requires one long-lived server; it does not support multiple serverless instances. Cal.com is not connected. See [setup, architecture and limitations](docs/DENTAL-IMPLEMENTATION.md).
 
 ## Preview
 

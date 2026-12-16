@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { bootstrap, parseConfig } from '../lib/dental/config';
-import { browserSession, DentalError, sameOrigin, view } from '../lib/dental/state';
+import { browserSession, COOKIE, DentalError, sameOrigin, view } from '../lib/dental/state';
 import { parseCampaign, campaignPayload, createCampaign, ownedCampaign } from '../lib/dental/campaigns';
 import { createCalendar, createVisit, executeTool, visitByCapability } from '../lib/dental/calendar';
 import { phoneTools, browserTools, toolSecret } from '../lib/dental/tools';
 import { verifyWebhook, handleWebhook } from '../lib/dental/webhooks';
+import { POST as reviewOnScreen } from '../app/api/dental/visits/[id]/review/route';
+import { POST as inviteAgent } from '../app/api/invite-agent/route';
 async function main() {
     const now = Date.now(), id = '12345678-1234-1234-1234-123456789012';
     const input = { requestId: id, contacts: [{ phone: '+14155550123' }], scheduledAt: null, confirmed: true };
@@ -25,6 +27,26 @@ async function main() {
     assert.equal(bootstrap(one).mode, 'browser');
     assert.throws(() => sameOrigin(new NextRequest('http://localhost:3000/api/dental/settings', { method: 'POST', headers: { origin: 'https://evil.test', 'content-type': 'application/json' } })));
     const calendar = createCalendar();
+    const pending = createVisit(calendar, one.id, 'browser');
+    executeTool('verifyPatientIdentity', pending, { dateOfBirth: pending.patient.dateOfBirth });
+    const screen = (reviewId: unknown, decision: string) => reviewOnScreen(
+        new NextRequest('https://demo.test/api/dental/visits/' + pending.id + '/review', {
+            method: 'POST', body: JSON.stringify({ reviewId, decision }),
+            headers: { origin: 'https://demo.test', 'content-type': 'application/json', cookie: COOKIE + '=' + one.id },
+        }), { params: Promise.resolve({ id: pending.id }) });
+    const proposal = executeTool('prepareCancellation', pending, {});
+    executeTool('respondToReview', pending, { reviewId: proposal.reviewId, decision: 'decline' });
+    const stale = await screen(proposal.reviewId, 'confirm');
+    assert.equal(stale.status, 409, 'a stale click must not announce cancellation to the agent');
+    assert.equal((await stale.json()).result, 'decline');
+    const retry = executeTool('prepareCancellation', pending, {});
+    const kept = await screen(retry.reviewId, 'decline');
+    assert.equal(kept.status, 200);
+    assert.equal((await kept.json()).status, 'kept_original');
+    const cancelling = executeTool('prepareCancellation', pending, {});
+    const saved = await screen(cancelling.reviewId, 'confirm');
+    assert.equal(saved.status, 200);
+    assert.equal((await saved.json()).appointment.status, 'cancelled');
     const fixture = createVisit(calendar, 'verify-owner', 'browser');
     assert.throws(() => visitByCapability('forged'));
     assert.equal(executeTool('getAppointment', fixture, {}).status, 'verification_required');
@@ -45,6 +67,28 @@ async function main() {
         body: Record<string, unknown>;
     }[] = [];
     const originalFetch = globalThis.fetch;
+    // The launcher and the browser agent must agree on the available mode.
+    let toolCount = -1;
+    globalThis.fetch = async (_input, init) => {
+        const properties = JSON.parse(String(init?.body)).properties;
+        toolCount = properties.llm.tools?.length ?? 0;
+        return Response.json({ agent_id: 'mock-browser', state: 'RUNNING' });
+    };
+    for (const origin of ['', '   ', 'http://localhost:3000', 'https://tools.example/path', 'bad url', 'https://tools.example']) {
+        process.env.AGENT_TOOL_SERVER_URL = origin;
+        const enabled = origin === 'https://tools.example';
+        const response = await inviteAgent(new NextRequest('https://demo.test/api/invite-agent', {
+            method: 'POST', body: JSON.stringify({ channel_name: 'dental-test', requester_id: '1234' }),
+        }));
+        assert.equal(response.status, 200, origin);
+        assert.equal(Boolean((await response.json()).dental_visit_id), enabled);
+        assert.equal(bootstrap(two).toolsEnabled, enabled);
+        assert.equal(toolCount, enabled ? 9 : 0);
+    }
+    process.env.AGENT_TOOL_SERVER_URL = 'https://tools.example/path';
+    assert.equal(bootstrap(one).mode, 'incomplete', 'malformed tool configuration must not silently start billable calls');
+    await assert.rejects(createCampaign(one, input), DentalError);
+    delete process.env.AGENT_TOOL_SERVER_URL;
     globalThis.fetch = async (input, init) => {
         const url = String(input);
         const body = JSON.parse(String(init?.body ?? '{}'));
@@ -86,6 +130,44 @@ async function main() {
         assert.equal(campaign.contacts[0].callStatus, 'ringing');
         await handleWebhook({ noticeId: 'foreign-test', eventType: 1201, sid: 'sid', payload: { agent_session_id: 'sid', direction: 'outbound', from_number: config.number, to_number: '+14155550999', state: 'answered', occurred_at_ms: now + 1 } });
         assert.equal(campaign.contacts[0].callStatus, 'ringing');
+        // Use independent recipients to exercise terminal events with and without a prior answer.
+        const endCall = async (suffix: number, fields: Record<string, unknown>, answerFirst = false) => {
+            const sid = 'call-' + suffix;
+            const phone = '+1415555020' + suffix;
+            campaign.contacts.push({ phone });
+            const details = { direction: 'outbound', from_number: config.number, to_number: phone };
+            const send = (state: string, offset: number, extra = {}) => handleWebhook({
+                noticeId: sid + state, eventType: 1201, sid,
+                payload: { agent_session_id: sid, ...details, occurred_at_ms: now + offset, state, ...extra },
+            });
+            await handleWebhook({ noticeId: sid, eventType: 1001, sid, payload: {
+                agent_session_id: sid, agent_name: campaign.providerName, transport: { type: 'telephony', ...details },
+            } });
+            if (answerFirst) await send('answered', 1);
+            await send('ended', 2, fields);
+            const contact = () => view(campaign).contacts.find(row => row.phone.endsWith(phone.slice(-4)))!;
+            assert.equal(contact().status, 'ended');
+            return { contact, send };
+        };
+        assert.equal((await endCall(1, {}, true)).contact().connection, 'Answered');
+        assert.equal((await endCall(2, { hangup_reason: 'NO_ANSWER', duration_seconds: 0 })).contact().connection, 'No answer');
+        assert.equal((await endCall(3, { duration_seconds: 12 })).contact().connection, 'Answered');
+        const late = await endCall(4, { hangup_reason: 'UNKNOWN_REASON' });
+        assert.equal(late.contact().connection, 'Unknown');
+        await late.send('answered', 1);
+        assert.equal(late.contact().status, 'ended');
+        assert.equal(late.contact().connection, 'Answered');
+        const active = visitByCapability(values.fixture_capability);
+        executeTool('verifyPatientIdentity', active, { dateOfBirth: active.patient.dateOfBirth });
+        const review = executeTool('prepareCancellation', active, {});
+        await handleWebhook({ noticeId: 'vm-test', eventType: 1201, sid: 'sid', payload: {
+            agent_session_id: 'sid', direction: 'outbound', from_number: config.number, to_number: '+14155550123',
+            state: 'ended', hangup_reason: 'VOICE_MAIL', occurred_at_ms: now + 2,
+        } });
+        assert.equal(view(campaign).contacts[0].connection, 'Voicemail');
+        assert.equal(executeTool('getAppointment', active, {}).status, 'not_available');
+        assert.equal(bootstrap(one).visits.find(v => v.id === active.id)?.review, null);
+        assert.equal(executeTool('respondToReview', active, { reviewId: review.reviewId, decision: 'confirm' }).status, 'not_available');
         const uncertainSession = browserSession(new NextRequest('http://localhost:3000/api/dental/bootstrap'), true);
         uncertainSession.config = config;
         let attempts = 0;

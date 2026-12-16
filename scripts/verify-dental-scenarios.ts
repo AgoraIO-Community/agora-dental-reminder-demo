@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { confirmFromScreen, createCalendar, createVisit, executeTool, openSlotIds, visitView, type Visit } from '../lib/dental/calendar';
 import { DentalError } from '../lib/dental/state';
+import { toolSpecs } from '../lib/dental/tools';
 
 /**
  * Scripted call scenarios against the tool server, the same sequence a model would follow.
@@ -65,6 +66,22 @@ for (let round = 0; round < 25; round++) {
   ], locked);
   assert.ok(visitView(locked).handoff?.summary);
 
+  // Once a call ends, neither a correct DOB nor another outcome can reopen it.
+  for (const outcome of ['voicemail', 'wrong_person', 'declined', 'call_back_later', 'completed']) {
+    const ended = createVisit(createCalendar(), 'scenario-owner', 'browser');
+    executeTool('verifyPatientIdentity', ended, dob(ended));
+    const pending = executeTool('prepareCancellation', ended, {});
+    const original = visitView(ended).appointment;
+    executeTool('reportCallOutcome', ended, { outcome });
+    assert.throws(() => confirmFromScreen(ended, pending.reviewId, 'confirm'), DentalError, outcome);
+    assert.equal(visitView(ended).review, null);
+    assert.deepEqual(visitView(ended).appointment, original);
+    assert.equal(executeTool('verifyPatientIdentity', ended, dob(ended)).status, 'not_available', outcome);
+    assert.equal(executeTool('getAppointment', ended, {}).status, 'not_available');
+    executeTool('reportCallOutcome', ended, { outcome: 'completed' });
+    assert.equal(visitView(ended).outcome, outcome);
+  }
+
   // Wrong person and voicemail never disclose details, even with a correct DOB afterwards.
   run('wrong person', [
     ['reportCallOutcome', { outcome: 'wrong_person' }, 'recorded'],
@@ -72,6 +89,8 @@ for (let round = 0; round < 25; round++) {
   ]);
   run('voicemail', [
     ['reportCallOutcome', { outcome: 'voicemail' }, (result, visit) => { assert.match(String(result.instruction), /no appointment details/); assert.equal(leaks(visit, result), false); }],
+    ['verifyPatientIdentity', { dateOfBirth: '1988-03-14' }, 'not_available'],
+    ['getAppointment', {}, 'not_available'],
   ]);
 
   // Two patients on one shared campaign calendar cannot take the same opening.
@@ -79,11 +98,23 @@ for (let round = 0; round < 25; round++) {
   const first = createVisit(shared, 'scenario-owner', 'phone', '+14155550101');
   const second = createVisit(shared, 'scenario-owner', 'phone', '+14155550102');
   const slot = openSlotIds(shared)[0];
+  const choices = toolSpecs(shared).find(tool => tool.name === 'prepareReschedule')!.properties.slotId.enum as string[];
   for (const visit of [first, second]) executeTool('verifyPatientIdentity', visit, dob(visit));
   const a = executeTool('prepareReschedule', first, { slotId: slot });
   const b = executeTool('prepareReschedule', second, { slotId: slot });
   assert.equal(executeTool('respondToReview', first, { reviewId: a.reviewId, decision: 'confirm' }).status, 'confirmed');
+  assert.ok(choices.includes(first.appointment.originalSlotId), 'the next contact can select the newly released slot');
   assert.equal(executeTool('respondToReview', second, { reviewId: b.reviewId, decision: 'confirm' }).status, 'slot_taken');
+
+  // A cancelled visit no longer owns the slot, even if it still remembers its old time.
+  const release = executeTool('prepareCancellation', first, {});
+  assert.equal(executeTool('respondToReview', first, { reviewId: release.reviewId, decision: 'confirm' }).status, 'confirmed');
+  const reuse = executeTool('prepareReschedule', second, { slotId: slot });
+  assert.equal(executeTool('respondToReview', second, { reviewId: reuse.reviewId, decision: 'confirm' }).status, 'confirmed');
+  const reopened = executeTool('prepareReschedule', first, { slotId: openSlotIds(shared)[0] });
+  assert.equal(reopened.status, 'already_cancelled');
+  assert.equal(openSlotIds(shared).includes(slot), false);
+  assert.equal(visitView(second).appointment.slotId, slot);
 
   // Cancellation from the screen, then the agent's later voice confirmation reports it as done.
   const cancelling = createVisit(createCalendar(), 'scenario-owner', 'browser');

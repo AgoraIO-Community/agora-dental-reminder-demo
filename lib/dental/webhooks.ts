@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { allSessions, BrowserSession, Campaign, DentalError, equalSecret, publish } from './state';
 import { reconcile } from './campaigns';
+import { endPhoneVisit } from './calendar';
 type Event = {
     noticeId: string;
     eventType: number;
@@ -77,17 +78,36 @@ async function applyTelephony(event: Event) {
     if (!binding)
         return;
     const p = event.payload;
-    if (p.from_number !== binding.campaign.config.number || p.to_number !== binding.phone || p.direction !== 'outbound' || typeof p.occurred_at_ms !== 'number' || p.occurred_at_ms < binding.lastTime)
+    if (p.from_number !== binding.campaign.config.number || p.to_number !== binding.phone || p.direction !== 'outbound' || typeof p.occurred_at_ms !== 'number')
         return;
     const contact = binding.campaign.contacts.find(c => c.phone === binding.phone);
     if (!contact)
         return;
     if (!['starting', 'calling', 'ringing', 'answered', 'transferred', 'ended'].includes(String(p.state)))
         return;
-    if (contact.callStatus === 'ended')
+    // Event 1201 can arrive out of order. Preserve evidence of a connection
+    // without reopening an ended call or triggering another campaign refresh.
+    const answered = p.state === 'answered' || p.state === 'transferred';
+    if (contact.callStatus === 'ended') {
+        if (answered && contact.connection === 'Unknown') {
+            contact.connection = 'Answered';
+            publish(binding.session);
+        }
         return;
+    }
+    if (answered) contact.connection = 'Answered';
+    if (p.state !== 'ended' && p.occurred_at_ms < binding.lastTime)
+        return;
+    if (p.state === 'ended') {
+        if (p.hangup_reason === 'VOICE_MAIL') contact.connection = 'Voicemail';
+        else if (contact.connection === 'Answered' || (typeof p.duration_seconds === 'number' && p.duration_seconds > 0))
+            contact.connection = 'Answered';
+        else if (p.hangup_reason === 'NO_ANSWER') contact.connection = 'No answer';
+        else contact.connection = p.duration_seconds === 0 ? 'Not connected' : 'Unknown';
+    }
     binding.lastTime = p.occurred_at_ms;
     contact.callStatus = String(p.state);
+    if (p.state === 'ended' && contact.capability) endPhoneVisit(contact.capability, p.hangup_reason === 'VOICE_MAIL');
     publish(binding.session);
     // A terminal call event triggers one aggregate refresh, not a browser polling loop.
     if (p.state === 'ended')

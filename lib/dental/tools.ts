@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { LlmTool } from 'agora-agents';
 import type { V3 } from 'agora-platform';
-import { ATTENDANCE, CALL_OUTCOMES, CLINIC, TIME_ZONE, TRANSFER_REASONS, openSlotIds, type Calendar } from './calendar';
+import { ATTENDANCE, CALL_OUTCOMES, CLINIC, TIME_ZONE, TRANSFER_REASONS, type Calendar } from './calendar';
 import { getConversationContext } from '../prompt-context';
 
 const runtime = globalThis as typeof globalThis & { dentalToolSecret?: string };
@@ -12,13 +12,14 @@ type Spec = { name: string; description: string; properties: Record<string, Reco
 
 /** One tool contract shared by browser (Engine REST tools) and phone (Platform saved agent) paths. */
 export function toolSpecs(calendar: Calendar): Spec[] {
-  const openings = openSlotIds(calendar);
+  // The agent schema survives slot changes. Availability is checked at proposal and confirmation.
+  const slotIds = [...calendar.slots.keys()];
   return [
     { name: 'verifyPatientIdentity', description: 'Check the caller\'s date of birth before sharing anything about the appointment. Convert what they say to YYYY-MM-DD; confirm the year if unclear.', properties: { dateOfBirth: { type: 'string', description: 'YYYY-MM-DD' } } },
     { name: 'getAppointment', description: 'Read the verified patient\'s current appointment. Returns verification_required until identity is verified.', properties: {} },
     { name: 'recordAttendance', description: 'Record whether the verified patient plans to attend.', properties: { attendance: { type: 'string', enum: [...ATTENDANCE] } } },
     { name: 'findOpenings', description: 'Find open appointment times. Use any for no date preference.', properties: { date: { type: 'string', description: 'any, or a New York date YYYY-MM-DD' }, period: { type: 'string', enum: ['any', 'morning', 'afternoon'] } } },
-    { name: 'prepareReschedule', description: 'Prepare moving the appointment to an opening returned by findOpenings. Does not change anything until respondToReview confirms.', properties: { slotId: { type: 'string', enum: openings.length ? openings : ['none'], description: 'slotId from findOpenings; never say it aloud' } } },
+    { name: 'prepareReschedule', description: 'Prepare moving the appointment to an opening returned by findOpenings. Does not change anything until respondToReview confirms.', properties: { slotId: { type: 'string', enum: slotIds, description: 'slotId from findOpenings; never say it aloud' } } },
     { name: 'prepareCancellation', description: 'Prepare cancelling the appointment. Does not change anything until respondToReview confirms.', properties: {} },
     { name: 'respondToReview', description: 'Record the caller\'s answer to the latest readBack. confirm only for a clear yes to exactly that change; change if they want something different; unclear if you cannot tell.', properties: { reviewId: { type: 'string' }, decision: { type: 'string', enum: ['confirm', 'decline', 'change', 'unclear'] } } },
     { name: 'transferToFrontDesk', description: 'Brief the front desk before handing the caller to a person. Use when they ask for a person, verification failed, or they have clinical, billing or insurance questions, after they agree.', properties: { reason: { type: 'string', enum: [...TRANSFER_REASONS] }, summary: { type: 'string', description: 'One or two sentences for staff: who, what they need, what was already done. No date of birth.' } } },
@@ -59,7 +60,7 @@ export function toolOrigin() {
   const value = process.env.AGENT_TOOL_SERVER_URL?.trim();
   if (!value) return undefined;
   const url = URL.parse(value);
-  if (!url || url.protocol !== 'https:' || url.username || url.password || url.href !== url.origin + '/') throw new Error('AGENT_TOOL_SERVER_URL must be a public HTTPS origin without a path.');
+  if (!url || url.protocol !== 'https:' || url.username || url.password || url.href !== url.origin + '/') return undefined;
   return url.origin;
 }
 

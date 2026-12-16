@@ -23,7 +23,7 @@ const cookie = boot.headers.get('set-cookie')?.split(';')[0];
 const config = await boot.json();
 if (!boot.ok || !cookie) throw new Error(config.error ?? 'Could not reach the app. Is pnpm dev running?');
 if (config.mode !== 'phone') throw new Error(`Phone mode is not ready: ${config.configuration?.missing?.join(', ') || 'set the TWILIO_* values in .env.local'}.`);
-if (!config.toolsEnabled) console.warn('AGENT_TOOL_SERVER_URL is not set: the agent will place a general reminder without calendar tools.');
+if (!config.toolsEnabled) console.warn('AGENT_TOOL_SERVER_URL is missing or invalid. The agent will place a general reminder without calendar tools.');
 
 const headers = { cookie, origin: base, 'content-type': 'application/json' };
 const scheduledAt = minutes ? new Date(Math.ceil((Date.now() + minutes * 60_000) / 60_000) * 60_000).toISOString() : null;
@@ -45,14 +45,14 @@ for await (const chunk of events.body) {
     if (!data) continue;
     const snapshot = JSON.parse(data.slice(6));
     const current = snapshot.campaigns.find(item => item.id === campaign.id);
-    for (const visit of snapshot.visits.filter(item => item.channel === 'phone')) {
+    for (const visit of snapshot.visits.filter(item => config.toolsEnabled && item.channel === 'phone')) {
       if (!seen.has(visit.id)) { seen.add(visit.id); console.log(`Answer as ${visit.patient.name}, born ${visit.patient.dateOfBirth}. Appointment: ${visit.appointment.visit}, ${visit.appointment.when}.`); }
       for (const event of visit.events) {
         const key = `${visit.id}:${event.at}:${event.tool}`;
         if (!seen.has(key)) { seen.add(key); console.log(`  ${new Date(event.at).toLocaleTimeString()} ${event.tool}: ${event.detail}`); }
       }
     }
-    const status = current?.contacts.map(contact => `${contact.phone} ${contact.status}`).join(', ');
+    const status = current?.contacts.map(contact => [contact.phone, contact.status, contact.connection].filter(Boolean).join(' ')).join(', ');
     if (status && !seen.has(status)) { seen.add(status); console.log(`Call: ${status}`); }
     if (current && ['completed', 'canceled', 'failed'].includes(current.status)) { console.log(`Campaign ${current.status}. ${current.message ?? ''}`); process.exit(0); }
   }

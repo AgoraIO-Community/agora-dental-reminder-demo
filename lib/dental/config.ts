@@ -1,5 +1,6 @@
 import { BrowserSession, DentalError, PhoneConfig } from './state';
 import { dentalSnapshot } from './view';
+import { toolOrigin } from './tools';
 const E164 = /^\+[1-9]\d{7,14}$/;
 export function validatePhone(phone: unknown): string { if (typeof phone !== 'string' || !E164.test(phone))
     throw new DentalError('Use an E.164 phone number, for example +14155550100.'); return phone; }
@@ -34,6 +35,8 @@ export function configuration(s: BrowserSession) {
         }
     const missing: string[] = [];
     if (source !== 'none') {
+        if (process.env.AGENT_TOOL_SERVER_URL?.trim() && !toolOrigin())
+            missing.push('Set AGENT_TOOL_SERVER_URL to a public HTTPS origin or leave it blank for general reminders');
         if (issue)
             missing.push(issue);
         if (!process.env.NEXT_AGORA_APP_CERTIFICATE)
@@ -43,4 +46,12 @@ export function configuration(s: BrowserSession) {
     }
     return { source, config, ready: source !== 'none' && missing.length === 0, missing };
 }
-export function bootstrap(s: BrowserSession) { const c = configuration(s); return { mode: c.source === 'none' ? 'browser' : c.ready ? 'phone' : 'incomplete', configuration: { source: c.source, ready: c.ready, missing: c.missing, callerNumber: c.config?.number }, settingsEnabled: true, toolsEnabled: Boolean(process.env.AGENT_TOOL_SERVER_URL), frontDeskTransfer: Boolean(process.env.DENTAL_FRONT_DESK_NUMBER), ...dentalSnapshot(s) }; }
+export function bootstrap(s: BrowserSession) {
+    const c = configuration(s);
+    return {
+        mode: c.source === 'none' ? 'browser' : c.ready ? 'phone' : 'incomplete',
+        configuration: { source: c.source, ready: c.ready, missing: c.missing, callerNumber: c.config?.number },
+        settingsEnabled: true, toolsEnabled: Boolean(toolOrigin()),
+        frontDeskTransfer: Boolean(process.env.DENTAL_FRONT_DESK_NUMBER), ...dentalSnapshot(s),
+    };
+}

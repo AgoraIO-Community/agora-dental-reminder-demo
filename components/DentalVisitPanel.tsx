@@ -53,8 +53,12 @@ export function DentalVisitPanel({ visit, live = true, variant = 'full', onDecid
     setBusy(true); setError('');
     try {
       const response = await fetch(`/api/dental/visits/${encodeURIComponent(visit.id)}/review`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reviewId: visit.review.id, decision }) });
-      if (!response.ok) { setError((await response.json()).error ?? 'Could not save that choice.'); return; }
-      onDecided?.(decision === 'decline' ? 'I chose to keep my original appointment on screen.' : visit.review.kind === 'cancel' ? 'I just confirmed the cancellation on screen.' : 'I just confirmed the new time on screen.');
+      const result = await response.json();
+      if (!response.ok || !['confirmed', 'kept_original'].includes(result.status)) {
+        setError(result.error ?? 'Could not save that choice. Check the current appointment.');
+        return;
+      }
+      onDecided?.(result.status === 'kept_original' ? 'I chose to keep my original appointment on screen.' : result.appointment.status === 'cancelled' ? 'I just confirmed the cancellation on screen.' : 'I just confirmed the new time on screen.');
     } catch { setError('Could not save that choice. Check your connection and try again.'); }
     finally { setBusy(false); }
   };

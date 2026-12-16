@@ -2,7 +2,7 @@
 
 ## Outbound extension
 
-This branch adds a separate Platform Preview phone-campaign path with session-isolated settings, server-memory request tracking, signed webhooks and browser SSE. With `AGENT_TOOL_SERVER_URL` set, browser and phone calls also use a shared fictional calendar tool set (`lib/dental/calendar.ts`, `lib/dental/tools.ts`); without it, the browser path below runs unchanged. Phone deployment, calendar tools and Cal.com boundaries are documented in [DENTAL-IMPLEMENTATION.md](docs/DENTAL-IMPLEMENTATION.md). Do not deploy phone mode across stateless instances with this memory store.
+This branch adds a separate Platform Preview phone-campaign path with session-isolated settings, server-memory request tracking, signed webhooks and browser SSE. With `AGENT_TOOL_SERVER_URL` set to a valid public HTTPS origin, browser and phone calls also use a shared fictional calendar tool set (`lib/dental/calendar.ts`, `lib/dental/tools.ts`); without it, the browser path below runs unchanged. Phone deployment, calendar tools and Cal.com boundaries are documented in [DENTAL-IMPLEMENTATION.md](docs/DENTAL-IMPLEMENTATION.md). Do not deploy phone mode across stateless instances with this memory store.
 
 ## Components
 

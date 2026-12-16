@@ -9,6 +9,7 @@ export type Contact = {
     capability?: string;
     patientFirstName?: string;
     callStatus?: string;
+    connection?: 'Answered' | 'No answer' | 'Not connected' | 'Voicemail' | 'Unknown';
 };
 export type PhoneConfig = {
     number: string;
@@ -90,7 +91,15 @@ export async function jsonBody(request: NextRequest): Promise<Record<string, unk
 }
 export function errorResponse(error: unknown) { return NextResponse.json({ error: error instanceof DentalError ? error.message : 'The provider request could not be completed. Check server configuration.', code: error instanceof DentalError ? error.code : 'provider_error' }, { status: error instanceof DentalError ? error.status : 502 }); }
 export function maskPhone(phone: string) { return phone.slice(0, 2) + ' ••• ••• ' + phone.slice(-4); }
-export function view(c: Campaign) { return { id: c.id, status: c.status, createdAt: c.createdAt, scheduledAt: c.scheduledAt, providerId: c.providerId, message: c.message, contacts: c.contacts.map(p => ({ name: p.name, phone: maskPhone(p.phone), status: p.callStatus ?? c.status })) }; }
+export function view(c: Campaign) {
+    return {
+        id: c.id, status: c.status, createdAt: c.createdAt, scheduledAt: c.scheduledAt, providerId: c.providerId, message: c.message,
+        contacts: c.contacts.map(p => ({
+            name: p.name, phone: maskPhone(p.phone), status: p.callStatus ?? c.status,
+            connection: p.callStatus === 'ended' ? p.connection : undefined,
+        })),
+    };
+}
 export function snapshot(s: BrowserSession) { return { campaigns: [...s.campaigns.values()].map(view) }; }
 export function publish(s: BrowserSession) { for (const listener of s.listeners)
     listener(); }
