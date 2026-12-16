@@ -1,5 +1,9 @@
 # Agora Dental Appointment Reminder Assistant Demo
 
+## Outbound extension
+
+This branch adds a separate Platform Preview phone-campaign path with session-isolated settings, server-memory request tracking, signed webhooks and browser SSE. With `AGENT_TOOL_SERVER_URL` set to a valid public HTTPS origin, browser and phone calls also use a shared fictional calendar tool set (`lib/dental/calendar.ts`, `lib/dental/tools.ts`); without it, the browser path below runs unchanged. Phone deployment, calendar tools and Cal.com boundaries are documented in [DENTAL-IMPLEMENTATION.md](docs/DENTAL-IMPLEMENTATION.md). Do not deploy phone mode across stateless instances with this memory store.
+
 ## 1. Overview
 
 Hear a fictional Boston dental appointment reminder and discuss attendance, cancellation or rescheduling intentions without changing clinic records. This is one fictional dental appointment, not a patient record or evidence of an actual clinic visit. No patient lookup, appointment system, dialer, notification, calendar or external action is connected. Never claim an attendance response was saved, an appointment was changed or cancelled, or a message was sent. Do not disclose further details after a wrong-person response. Do not collect patient identifiers, medical history, insurance or payment information. Do not diagnose, invent clinical preparation rules or promise treatment outcomes. The caller may discuss preferences, but only the original configured appointment has a time.

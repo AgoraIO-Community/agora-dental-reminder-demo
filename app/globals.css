@@ -722,13 +722,6 @@ button:disabled {
   gap: 16px;
 }
 @media (max-width: 800px) {
-  .demo-header {
-    padding: 16px 20px;
-    gap: 12px;
-  }
-  .demo-brand-group {
-    gap: 16px;
-  }
   .demo-brand img {
     width: 60px;
   }
@@ -737,18 +730,9 @@ button:disabled {
     line-height: 20px;
   }
   .demo-identity p {
-    font-size: 10px;
     line-height: 16px;
   }
 
-  .demo-header-actions {
-    gap: 0;
-  }
-  .demo-header-actions .ag-button {
-    padding: 0 4px;
-    font-size: 11px;
-    height: 32px;
-  }
   .demo-workspace {
     padding: 24px 20px;
   }
@@ -934,16 +918,3 @@ button:disabled {
 .demo-business button, .demo-business input, .demo-business select { max-width: 100%; }
 .demo-session-ended { margin-bottom: 32px; }
 @media (max-width: 800px) { .demo-business { padding: 0 20px 32px; } }
-
-@media (max-width: 480px) {
-  .demo-header {
-    flex-wrap: wrap;
-  }
-  .demo-brand-group {
-    flex-basis: 100%;
-  }
-  .demo-header-actions {
-    margin-left: auto;
-    gap: 4px;
-  }
-}

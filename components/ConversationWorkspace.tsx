@@ -13,8 +13,11 @@ export function ConversationWorkspace({
   activity,
   scenario,
   inspection,
+  aside,
 }: {
   children: ReactNode;
+  /** Optional task panel. Its page CSS places it (Dental: the wide desktop column beside the conversation). */
+  aside?: ReactNode;
   activity: AgentSignalSnapshot;
   scenario: ScenarioPresentation;
   inspection: InspectionSnapshot;
@@ -39,7 +42,7 @@ export function ConversationWorkspace({
       className={`demo-workspace ${ready ? 'demo-workspace-ready' : 'demo-workspace-session'}`}
     >
       <div className="demo-main-content">{children}</div>
-      <aside className="demo-sidebar" aria-label={`${scenario.name} activity`}>
+      {!ready && <aside className="demo-sidebar" aria-label={`${scenario.name} activity`}>
         <section className="demo-agent" aria-label="Agent activity">
           <div className="demo-agent-control">
             <Button
@@ -63,7 +66,8 @@ export function ConversationWorkspace({
             {description ? <p>{description}</p> : null}
           </div>
         </section>
-      </aside>
+        {aside ? <div className="demo-sidebar-extra">{aside}</div> : null}
+      </aside>}
     </main>
   );
 }

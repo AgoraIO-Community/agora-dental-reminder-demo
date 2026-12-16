@@ -1,5 +1,9 @@
 # Agora 牙科预约提醒助手演示
 
+## 外呼开发分支
+
+此分支新增自带 Twilio SIP 配置、最多五个号码的外呼活动、五分钟内预约及虚构诊所日历。将 `AGENT_TOOL_SERVER_URL` 设为有效的公网 HTTPS 源地址后，浏览器与电话通话共用同一套工具：每次通话随机生成患者及已有预约，先核验出生日期再透露详情，可记录是否到诊，经明确复述确认后改约或取消，向前台转接时附带简报，并记录打错人或语音信箱结果。浏览器语音模式保留。日历状态仅存于服务器内存，需单个持续运行的服务器，不支持多实例无服务器部署。未连接 Cal.com。 [Implementation / setup](docs/DENTAL-IMPLEMENTATION.md).
+
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
 本文仅翻译文档；应用界面使用英语。语音对话使用英语。
@@ -17,6 +21,12 @@
 [功能](#features) · [技术栈](#tech-stack) · [本地运行](#run-locally) · [部署到 Vercel](#deploy-to-vercel) · [使用流程](#how-it-works) · [定制](#customize) · [常见问题](#faq) · [更多](#more)
 
 <a id="what-you-can-do"></a>
+## 预览
+
+![虚构诊所日历上的待确认改期](.github/images/dental-desktop-review.png)
+
+[通话开始](.github/images/dental-desktop-call-start.png) · [日历与智能体操作](.github/images/dental-desktop-calendar.png) · [移动端确认](.github/images/dental-mobile-review.png) · [移动端摘要](.github/images/dental-mobile-ended.png)
+
 <a id="features"></a>
 
 ## 功能

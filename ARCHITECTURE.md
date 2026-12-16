@@ -1,5 +1,9 @@
 # Event Reminder Assistant Architecture
 
+## Outbound extension
+
+This branch adds a separate Platform Preview phone-campaign path with session-isolated settings, server-memory request tracking, signed webhooks and browser SSE. With `AGENT_TOOL_SERVER_URL` set to a valid public HTTPS origin, browser and phone calls also use a shared fictional calendar tool set (`lib/dental/calendar.ts`, `lib/dental/tools.ts`); without it, the browser path below runs unchanged. Phone deployment, calendar tools and Cal.com boundaries are documented in [DENTAL-IMPLEMENTATION.md](docs/DENTAL-IMPLEMENTATION.md). Do not deploy phone mode across stateless instances with this memory store.
+
 ## Components
 
 The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js only signs credentials and starts/stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.

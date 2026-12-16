@@ -9,9 +9,12 @@ import {
 } from './ui/dialog';
 
 const questions = [
+  { question: 'Can it call my phone?', answer: 'Yes, after you supply your own Twilio SIP trunk, enter one number or up to five CSV recipients, and explicitly confirm the list and time. Without telephony configuration, Start dental reminder opens a real browser voice conversation.' },
+  { question: 'Does it update a real calendar?', answer: 'No. When the demo calendar is enabled, Riley can confirm, move or cancel your appointment on a fictional clinic calendar that exists only for this call. No real clinic record or Cal.com calendar changes.' },
+  { question: 'Where are SIP settings stored?', answer: 'Only in server memory for your browser session, or in server environment variables. They are never saved in browser storage. Restarting this demo loses local settings and tracking, but an accepted phone campaign may continue in Agora.' },
   {
     "question": "How long does a session last?",
-    "answer": "Each session ends automatically after 10 minutes; choose Start again to continue."
+    "answer": "Browser sessions end automatically after 10 minutes; phone calls have a five-minute limit. For browser sessions, choose Start again to continue."
   },
   {
     "question": "How do I start a conversation?",
@@ -23,11 +26,11 @@ const questions = [
   },
   {
     "question": "Which appointment does it remind me about?",
-    "answer": "One fictional routine checkup at Agora Harbor Dental in Boston, on the following New York calendar day from 2 to 2:45 PM Eastern. The assistant gives the exact date; that appointment remains fixed throughout the conversation."
+    "answer": "With the demo calendar enabled, each conversation picks a random fictional patient and an existing booking in the next few business days at Agora Harbor Dental in Boston. The screen shows who you are playing, including the date of birth Riley asks for. Without it, the reminder is one fictional checkup on the following New York calendar day at 2 PM Eastern."
   },
   {
     "question": "Can I confirm, cancel or change the appointment?",
-    "answer": "You can state whether you plan to attend and ask for a recap of a cancellation or rescheduling preference. Nothing is saved or sent to a clinic. No alternative slots are configured, and a preferred time is not a confirmed appointment."
+    "answer": "With the demo calendar enabled, yes: after you verify your date of birth, Riley reads back any change and makes it only after you say yes, or after you press Confirm on screen. You can also ask for a person; Riley briefs a simulated front desk. Without the calendar, nothing is saved and a preferred time is only recapped."
   },
   {
     "question": "What should I prepare?",

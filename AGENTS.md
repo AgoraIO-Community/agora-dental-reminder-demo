@@ -24,7 +24,13 @@ Maintain `README.md` in English, `README.zh-CN.md` in Simplified Chinese, and `R
 
 Use English for repository content, including documentation, code comments, UI copy and examples. Keep future additions and edits free of Chinese text.
 
-## First-version scope
+## December 14 outbound scope
+
+The authorized phone-campaign extension supersedes the conversation-only prohibitions below **for the new Platform phone path**. Browser RTC behavior remains unchanged. Read [DENTAL-IMPLEMENTATION.md](docs/DENTAL-IMPLEMENTATION.md) before editing. Preserve session ownership, explicit recipient confirmation, no automatic create retries, signed webhook correlation and secret isolation. No real calls or Cal.com writes in automated tests.
+
+With `AGENT_TOOL_SERVER_URL` set to a valid public HTTPS origin, the browser path also uses the shared fictional calendar tools (`lib/dental/calendar.ts`, `lib/dental/tools.ts`): random patient and booking per call, date-of-birth gate, read-back confirmation, front desk briefing and call outcomes. State is intentionally ephemeral. With a missing or malformed origin, the conversation-only browser contract below still applies. Keep `pnpm run verify:dental-scenarios` passing when changing tools or prompts.
+
+## Original browser first-version scope
 
 Hear a fictional Boston dental appointment reminder and discuss attendance, cancellation or rescheduling intentions without changing clinic records.
 
