@@ -24,6 +24,7 @@ on:
       - 'eslint.config.*'
       - 'vercel.json'
       - '.vercelignore'
+      - '.github/check-dental.mjs'
       - '.github/workflows/ci.yml'
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
@@ -123,6 +124,7 @@ jobs:
             exit 1
           fi
           if ! url=$(vercel deploy --prebuilt --prod --skip-domain --yes --token="$VERCEL_TOKEN" \
+            --env "AGENT_TOOL_SERVER_URL=$NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN" \
             --meta "sourceCommit=$GITHUB_SHA" --meta "sourceRepo=$GITHUB_REPOSITORY" --meta "overlayCommit=$OVERLAY_SHA" \
             2> "$RUNNER_TEMP/recipes-deploy.log"); then
             echo "::error::Vercel candidate upload failed"
@@ -133,7 +135,9 @@ jobs:
         env:
           CANDIDATE: ${{ steps.candidate.outputs.url }}
           VERCEL_AUTOMATION_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS }}
-        run: node "$RUNNER_TEMP/recipes-overlay/scripts/smoke.mjs" "$CANDIDATE" candidate "$NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN"
+        run: |
+          node "$RUNNER_TEMP/recipes-overlay/scripts/smoke.mjs" "$CANDIDATE" candidate "$NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN"
+          node .github/check-dental.mjs "$CANDIDATE"
       - name: Promote and check production
         env:
           CANDIDATE: ${{ steps.candidate.outputs.url }}
@@ -143,3 +147,4 @@ jobs:
           ORIGIN="$NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN" SOURCE_SHA="$GITHUB_SHA" SOURCE_REPO="$GITHUB_REPOSITORY" \
             GITHUB_SHA="$OVERLAY_SHA" node "$overlay/scripts/promote-release.mjs"
           node "$overlay/scripts/smoke.mjs" "$NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN" production "$NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN"
+          node .github/check-dental.mjs "$NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN"

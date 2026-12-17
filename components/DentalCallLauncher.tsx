@@ -11,7 +11,7 @@ import '../styles/dental.css';
 
 type Contact = { phone: string; name?: string };
 type Campaign = { id: string; status: string; createdAt: string; scheduledAt: string | null; contacts: (Contact & { status: string; connection?: string })[]; message?: string };
-type Bootstrap = { mode: 'browser' | 'phone' | 'incomplete'; configuration: { source: string; ready: boolean; missing: string[]; callerNumber?: string }; toolsEnabled?: boolean; frontDeskTransfer?: boolean; campaigns: Campaign[]; visits?: DentalVisit[] };
+type Bootstrap = { settingsEnabled: boolean; mode: 'browser' | 'phone' | 'incomplete'; configuration: { source: string; ready: boolean; missing: string[]; callerNumber?: string }; toolsEnabled?: boolean; frontDeskTransfer?: boolean; campaigns: Campaign[]; visits?: DentalVisit[] };
 const emptySettings = { number: '', hostname: '', transport: 'tls', port: '5061', username: '', password: '' };
 const terminal = new Set(['completed', 'canceled', 'failed']);
 
@@ -54,7 +54,8 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [visits, setVisits] = useState<DentalVisit[]>([]);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState(false);
+  const [setupAttempt, setSetupAttempt] = useState(0);
   const [streamLost, setStreamLost] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState(emptySettings);
@@ -71,7 +72,7 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
   const [actionError, setActionError] = useState('');
   const [zone, setZone] = useState('America/New_York');
 
-  const applyBootstrap = (data: Bootstrap) => { setBootstrap(data); setCampaigns(data.campaigns); setVisits(data.visits ?? []); setLoadError(''); };
+  const applyBootstrap = (data: Bootstrap) => { setBootstrap(data); setCampaigns(data.campaigns); setVisits(data.visits ?? []); setLoadError(false); };
   useEffect(() => {
     let cancelled = false;
     setZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -79,6 +80,8 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
     request<Bootstrap>('/api/dental/bootstrap').then(data => {
       if (cancelled) return;
       applyBootstrap(data);
+      // Shared browser appointments subscribe only while the appointment desk is open.
+      if (!data.settingsEnabled) return;
       stream = new EventSource('/api/dental/events');
       stream.addEventListener('snapshot', event => {
         try { const data = JSON.parse((event as MessageEvent).data); setCampaigns(data.campaigns); setVisits(data.visits ?? []); setStreamLost(false); }
@@ -86,9 +89,9 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
       });
       stream.onopen = () => setStreamLost(false);
       stream.onerror = () => setStreamLost(true);
-    }).catch(reason => { if (!cancelled) setLoadError(reason.message); });
+    }).catch(() => { if (!cancelled) setLoadError(true); });
     return () => { cancelled = true; stream?.close(); };
-  }, []);
+  }, [setupAttempt]);
 
   const makeReview = () => {
     setActionError('');
@@ -149,7 +152,7 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
           ? 'Talk to Riley at Agora Harbor Dental. Confirm, move or cancel a visit on a fictional clinic calendar.'
           : 'Practice a reminder call with Riley at Agora Harbor Dental. Discuss your plans without changing any appointments.'}</p>
         <div className="dental-hero-actions">
-          <Button disabled={isLoading} aria-busy={isLoading} onClick={onStart}>
+          <Button disabled={isLoading || !bootstrap} aria-busy={isLoading} onClick={onStart}>
             {isLoading ? <Loader2 className="animate-spin" /> : <Mic />}
             {isLoading ? 'Connecting…' : 'Start browser reminder'}
           </Button>
@@ -161,7 +164,10 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
       <div className="dental-art" aria-hidden="true" />
     </div>
     {!bootstrap && !loadError ? <p role="status" className="demo-note">Checking call configuration…</p> : null}
-    {loadError ? <div className="dental-error" role="alert">{loadError} Reload to retry configuration.</div> : null}
+    {loadError && <div className="dental-error flex flex-wrap items-center gap-3" role="alert">
+      <span>Could not load the reminder settings.</span>
+      <Button size="sm" variant="outline" onClick={() => { setLoadError(false); setSetupAttempt(n => n + 1); }}>Retry setup</Button>
+    </div>}
     {bootstrap?.mode === 'incomplete' ? <div className="dental-error" role="alert">Phone setup is incomplete: {bootstrap.configuration.missing.join(', ')}. Check phone settings or start a browser reminder.</div> : null}
     {bootstrap?.mode === 'phone' ? <div className="dental-card dental-outbound">
       <div className="dental-section-title"><h3>Send a reminder call</h3><span className="dental-mode"><Phone size={13} /> Phone ready</span></div>
@@ -203,9 +209,9 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
       ))}</ul>
     </section>
     <footer className="dental-options">
-      <Button size="sm" variant="ghost" onClick={() => setSettingsOpen(true)}>
+      {bootstrap?.settingsEnabled && <Button size="sm" variant="ghost" onClick={() => setSettingsOpen(true)}>
         <Settings2 /> Phone settings
-      </Button>
+      </Button>}
       <p><ShieldCheck size={16} aria-hidden="true" />{tools ? 'Demo appointments only. No clinic records change.' : 'Conversation only. No changes are saved.'}</p>
     </footer>
     <UseCaseRequestLink onOpen={onRequestUseCase} />

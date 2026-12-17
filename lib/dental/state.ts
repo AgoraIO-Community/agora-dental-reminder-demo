@@ -48,7 +48,14 @@ const globalState = globalThis as typeof globalThis & {
 };
 const sessions: Map<string, BrowserSession> = globalState.dentalSessions ??= new Map<string, BrowserSession>();
 export const COOKIE = 'dental-session';
+// The single-process phone adapter owns SIP credentials and live provider handles.
+// Keep that state out of the public, multi-instance browser deployment.
+export function sharedBrowserMode() {
+    return Boolean(process.env.VERCEL_ENV || process.env.VERCEL || process.env.REDIS_URL?.trim());
+}
+
 export function browserSession(request: NextRequest, create = false): BrowserSession {
+    if (sharedBrowserMode()) throw new DentalError('Phone mode requires a dedicated single-server deployment.', 403);
     const id = request.cookies.get(COOKIE)?.value;
     let session = id ? sessions.get(id) : undefined;
     if (session && session.expires < Date.now()) {

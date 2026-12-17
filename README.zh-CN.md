@@ -1,8 +1,8 @@
 # Agora 牙科预约提醒助手演示
 
-## 外呼开发分支
+## 浏览器预约与可选电话外呼
 
-此分支新增自带 Twilio SIP 配置、最多五个号码的外呼活动、五分钟内预约及虚构诊所日历。将 `AGENT_TOOL_SERVER_URL` 设为有效的公网 HTTPS 源地址后，浏览器与电话通话共用同一套工具：每次通话随机生成患者及已有预约，先核验出生日期再透露详情，可记录是否到诊，经明确复述确认后改约或取消，向前台转接时附带简报，并记录打错人或语音信箱结果。浏览器语音模式保留。日历状态仅存于服务器内存，需单个持续运行的服务器，不支持多实例无服务器部署。未连接 Cal.com。 [Implementation / setup](docs/DENTAL-IMPLEMENTATION.md).
+浏览器日历模式会为每通电话生成虚构患者和预约。按页面提示核验虚构出生日期后，可以记录到诊意向、查询空位，并在复述确认后改期或取消。Vercel 通过 Redis 跨实例共享预约。电话外呼需要未配置 Redis 的常驻单实例服务和自备的 Twilio SIP 中继，每批最多五个获准测试的号码。 [Implementation / setup](docs/DENTAL-IMPLEMENTATION.md)
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
@@ -34,7 +34,7 @@
 - 听取虚构牙科检查预约的日期、时间、地址和时区。
 - 表达会出席、不出席、未决定或想取消、改期。
 - 询问到访准备；医疗相关要求需由真实诊所说明。
-- 核对口头摘要，不保存、发送或更新预约。
+- 启用演示日历时，听完复述再确认变更。普通提醒模式只提供口头摘要。
 - **意见反馈：** 通话结束后告诉我们体验如何、你想做什么。如果这不是你的场景，点击开始按钮下方的 **Don't see your use case?**。自托管时，在 `lib/submit-feedback.ts` 中配置提交方式即可收集反馈。
 
 <a id="tech-stack"></a>
@@ -100,7 +100,7 @@ pnpm run doctor
 pnpm run dev
 ```
 
-打开 [http://localhost:3000](http://localhost:3000)，选择 **Start dental reminder** 并允许使用麦克风。需要时可请助手总结对话，点击挂断按钮（**End session**）结束。
+打开 [http://localhost:3000](http://localhost:3000)，选择 **Start browser reminder** 并允许使用麦克风。需要时可请助手总结对话，点击挂断按钮（**End session**）结束。
 
 每次会话满 10 分钟自动结束，点击 Start again 可重新开始。
 
@@ -115,6 +115,7 @@ pnpm run dev
 1. 点击按钮，将本仓库克隆到你的 Git 账户并导入 Vercel。
 2. 选择 **Next.js** 和 Node.js 24。
 3. 在 **Environment Variables** 中填写 `NEXT_PUBLIC_AGORA_APP_ID` 和 `NEXT_AGORA_APP_CERTIFICATE`，然后部署。
+4. 要启用虚构日历，将 `AGENT_TOOL_SERVER_URL` 设为本站公网 HTTPS 源地址，将服务端 `REDIS_URL` 设为支持 TLS、Lua 和 Pub/Sub 的 Redis 连接地址。部署后检查 `/api/dental/bootstrap` 返回的 `toolsEnabled` 是否为 `true`。
 
 Community 官方演示站通过 GitHub Actions 在验证通过后部署生产环境。仅修改 README 或文档不会部署；`main` 上的应用、静态资源、依赖和构建配置变更会触发部署。凭据、路径过滤和手动部署详见[维护者部署说明（英文）](https://github.com/AgoraIO-Community/agora-dental-reminder-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions)。生产部署 workflow 仅在 Community 仓库运行。
 
@@ -122,10 +123,10 @@ Community 官方演示站通过 GitHub Actions 在验证通过后部署生产环
 
 ## 使用流程
 
-1. 选择 **Start dental reminder** 并允许麦克风访问。
+1. 选择 **Start browser reminder** 并允许麦克风访问。
 2. 试说：“Please remind me of the dental appointment. I would like to discuss changing the time.”
 3. 表达会出席、不出席、未决定或想取消、改期。
-4. 核对口头摘要，不保存、发送或更新预约。
+4. 启用演示日历时，听完复述再确认变更。普通提醒模式只提供口头摘要。
 
 ### 架构
 
@@ -153,11 +154,11 @@ Please remind me of the dental appointment. I would like to discuss changing the
 
 ### 能力范围是什么？
 
-听取虚构牙科检查预约的日期、时间、地址和时区。 表达会出席、不出席、未决定或想取消、改期。 询问到访准备；医疗相关要求需由真实诊所说明。 核对口头摘要，不保存、发送或更新预约。
+听取虚构牙科检查预约的日期、时间、地址和时区。 表达会出席、不出席、未决定或想取消、改期。 询问到访准备；医疗相关要求需由真实诊所说明。 启用演示日历时，听完复述再确认变更。普通提醒模式只提供口头摘要。
 
 ### 哪些内容不会实际执行？
 
-所有业务资料均为虚构示例。结果仅用于当前对话，不写入外部系统、不通知他人，也不跨会话保存。
+患者和预约均为虚构信息。共享会话加密保存，最长保留两小时，不会更新真实诊所或 Cal.com 的记录。
 
 ### 为什么无法启动语音会话？
 

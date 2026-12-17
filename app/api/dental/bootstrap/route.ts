@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { browserSession, COOKIE, errorResponse } from '@/lib/dental/state';
-import { bootstrap } from '@/lib/dental/config';
+import { browserBootstrap, setBrowserCookie } from '@/lib/dental/browser';
+import { errorResponse } from '@/lib/dental/state';
+
 export const runtime = 'nodejs';
-export async function GET(request: NextRequest) { try {
-    const s = browserSession(request, true);
-    const response = NextResponse.json(bootstrap(s), { headers: { 'Cache-Control': 'no-store' } });
-    response.cookies.set(COOKIE, s.id, { httpOnly: true, sameSite: 'strict', secure: request.nextUrl.protocol === 'https:', path: '/', maxAge: 7200 });
+
+export async function GET(request: NextRequest) {
+  try {
+    const { id, data } = await browserBootstrap(request);
+    const response = NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
+    if (id) setBrowserCookie(request, response, id);
     return response;
-}
-catch (error) {
+  } catch (error) {
     return errorResponse(error);
-} }
+  }
+}

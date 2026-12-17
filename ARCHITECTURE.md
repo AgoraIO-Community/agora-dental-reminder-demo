@@ -1,12 +1,12 @@
-# Event Reminder Assistant Architecture
+# Dental Appointment Reminder Assistant Architecture
 
-## Outbound extension
+## Browser appointments and optional outbound calls
 
-This branch adds a separate Platform Preview phone-campaign path with session-isolated settings, server-memory request tracking, signed webhooks and browser SSE. With `AGENT_TOOL_SERVER_URL` set to a valid public HTTPS origin, browser and phone calls also use a shared fictional calendar tool set (`lib/dental/calendar.ts`, `lib/dental/tools.ts`); without it, the browser path below runs unchanged. Phone deployment, calendar tools and Cal.com boundaries are documented in [DENTAL-IMPLEMENTATION.md](docs/DENTAL-IMPLEMENTATION.md). Do not deploy phone mode across stateless instances with this memory store.
+With a public HTTPS `AGENT_TOOL_SERVER_URL`, the browser can verify a fictional patient, record attendance and confirm a change on a fictional calendar. Vercel also requires a server-only `REDIS_URL`. Instances share encrypted, expiring visits and atomic decisions. SSE subscribers read the committed appointment on connection and after each notification. A dedicated single Node process without Redis can also handle trusted BYO SIP calls. See [configuration and limits](docs/DENTAL-IMPLEMENTATION.md). The conversation-only mode below is available without a callback.
 
 ## Components
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js only signs credentials and starts/stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
+The browser uses Agora RTC for audio and RTM for transcript and Agent events. In conversation-only mode, Next.js signs credentials and starts and stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
 
 ## Session time limit
 
@@ -16,19 +16,19 @@ The conversation header shows a small, muted countdown (10:00 left) immediately 
 
 ## Start and stop
 
-The page requests an RTC/RTM token and starts the managed Agent using requester_id and channel_name. RTM is ready before the RTC conversation component mounts. End conversation stops the Agent, logs out RTM and unmounts hook-owned media. No customer, shopping, follow-up or event session participates in startup.
+The page requests an RTC/RTM token and starts the managed Agent using requester_id and channel_name. RTM is ready before the RTC conversation component mounts. End conversation stops the Agent, logs out RTM and unmounts hook-owned media. For browser appointments, the server creates the visit before inviting the Agent and returns the visit ID to its owner.
 
 ## State
 
-Scenario instructions and static public reference material are bundled with the app. Current-call transcript, activity and Inspector state live in browser memory. There is no business Map, writable result file, business API or application database.
+Scenario instructions and static public reference material are bundled with the app. Current-call transcript, activity and Inspector state live in browser memory. Conversation-only mode needs no appointment store. The shared browser store is implemented in `lib/dental/shared-store.ts`.
 
 ## Ownership and invariants
 
-LandingPage owns bootstrap and RTM. ConversationComponent owns RTC/toolkit subscriptions and uses the StrictMode guard. Preserve local-user UID normalization and interrupted turns. Token, invite and stop routes own privileged operations. lib/agent-tools.ts always returns an empty list.
+LandingPage owns bootstrap and RTM. ConversationComponent owns RTC/toolkit subscriptions and uses the StrictMode guard. Preserve local-user UID normalization and interrupted turns. Token, invite and stop routes own privileged operations. The basic reminder uses the empty list from `lib/agent-tools.ts`. Appointment tools are defined in `lib/dental/tools.ts`.
 
 ## Deployment
 
-The browser uses Agora RTC for audio and RTM for transcript and Agent events. Next.js only signs credentials and starts/stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
+The browser uses Agora RTC for audio and RTM for transcript and Agent events. In conversation-only mode, Next.js signs credentials and starts and stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
 
 Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CERTIFICATE server-only. No persistent volume is required. Synthetic verification does not prove real speech or hosted reachability.
 
@@ -43,7 +43,7 @@ Supply NEXT_PUBLIC_AGORA_APP_ID at build and runtime and keep NEXT_AGORA_APP_CER
 
 Hear a fictional Boston dental appointment reminder and discuss attendance, cancellation or rescheduling intentions without changing clinic records.
 
-### Conversation flow
+### Conversation-only flow
 
 Role-play a reminder and attendance-confirmation conversation about the one configured fictional dental checkup. The user starts the browser session; no outbound phone call has been placed. Open with a brief fictional-practice disclosure and ask permission to share the reminder. Do not assume the caller is a real patient or that a patient record was retrieved. If they say this is the wrong person, do not read further appointment details; apologize briefly and end the reminder. Respect refusal or a stop request.
 

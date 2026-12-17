@@ -17,9 +17,9 @@ Hear a fictional Boston dental appointment reminder and discuss attendance, canc
 <a id="what-you-can-do"></a>
 <a id="features"></a>
 
-## Outbound phone mode (development branch)
+## Browser appointments and optional phone calls
 
-This branch adds BYO Twilio SIP configuration, single-number or CSV campaigns (up to five), scheduling within five minutes, signed lifecycle callbacks and a fictional clinic calendar. With `AGENT_TOOL_SERVER_URL` set to a valid public HTTPS origin, browser and phone calls share one tool set: each call gets a random patient and existing booking, verifies date of birth before sharing details, records attendance, reschedules or cancels after an explicit read-back, briefs a front desk hand-off and records wrong-person or voicemail outcomes. Browser voice below remains available without telephony. Calendar state is ephemeral server memory and requires one long-lived server; it does not support multiple serverless instances. Cal.com is not connected. See [setup, architecture and limitations](docs/DENTAL-IMPLEMENTATION.md).
+One long-running Node server without Redis can use a Twilio SIP trunk to call up to five approved recipients. With `AGENT_TOOL_SERVER_URL` set to a valid public HTTPS origin, browser and phone calls share one tool set: each call gets a random patient and existing booking, verifies date of birth before sharing details, records attendance, reschedules or cancels after an explicit read-back, briefs a front desk hand-off and records wrong-person or voicemail outcomes. Browser voice below remains available without telephony. On Vercel, browser appointments require `REDIS_URL` for encrypted shared state. This deployment is browser-only. Cal.com is not connected. See [setup, architecture and limitations](docs/DENTAL-IMPLEMENTATION.md).
 
 ## Preview
 
@@ -32,7 +32,7 @@ This branch adds BYO Twilio SIP configuration, single-number or CSV campaigns (u
 - Hear an exact fictional appointment date, time, clinic and address.
 - Discuss attendance or a cancellation/rescheduling preference.
 - Review arrival guidance and ask administrative questions.
-- Take a verbal recap; nothing is sent to a clinic or calendar.
+- Confirm a change after the read-back when the demo calendar is enabled. Basic mode gives a verbal recap.
 - **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
@@ -93,7 +93,7 @@ pnpm run doctor
 pnpm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), choose **Start dental reminder**, and allow microphone access. Ask the assistant to summarize the conversation if needed, then click the hang-up button (**End session**).
+Open [http://localhost:3000](http://localhost:3000), choose **Start browser reminder**, and allow microphone access. Ask the assistant to summarize the conversation if needed, then click the hang-up button (**End session**).
 
 Each session ends automatically after 10 minutes; choose Start again to continue.
 
@@ -105,16 +105,17 @@ Each session ends automatically after 10 minutes; choose Start again to continue
 
 1. Click the button to clone this repository into your Git account and import it into Vercel.
 2. Select **Next.js** and Node.js 24.
-3. Add `NEXT_PUBLIC_AGORA_APP_ID` and `NEXT_AGORA_APP_CERTIFICATE` under **Environment Variables**, then deploy.
+3. Add `NEXT_PUBLIC_AGORA_APP_ID` and `NEXT_AGORA_APP_CERTIFICATE` under **Environment Variables** for the basic reminder.
+4. To enable the fictional appointment desk, set `AGENT_TOOL_SERVER_URL` to your public HTTPS origin and `REDIS_URL` to a server-only Redis endpoint with TLS, Lua and Pub/Sub. Deploy and check that `/api/dental/bootstrap` returns `toolsEnabled: true`.
 
 The maintained Community demo uses GitHub Actions for production deployment after verification. README/documentation-only updates do not deploy; application, asset, dependency and build configuration changes on `main` do. See [maintainer deployment setup](https://github.com/AgoraIO-Community/agora-dental-reminder-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions) for credentials, path filters and manual deployment. The production workflow runs only in the Community repository.
 
 ## How It Works
 
-1. Choose **Start dental reminder** and allow microphone access.
+1. Choose **Start browser reminder** and allow microphone access.
 2. Try: “Please remind me of the dental appointment. I would like to discuss changing the time.”
 3. Discuss attendance or a cancellation/rescheduling preference.
-4. Take a verbal recap; nothing is sent to a clinic or calendar.
+4. Confirm a change after the read-back when the demo calendar is enabled. Basic mode gives a verbal recap.
 
 ### Architecture
 
@@ -140,11 +141,11 @@ Please remind me of the dental appointment. I would like to discuss changing the
 
 ### What is available?
 
-Hear an exact fictional appointment date, time, clinic and address. Discuss attendance or a cancellation/rescheduling preference. Review arrival guidance and ask administrative questions. Take a verbal recap; nothing is sent to a clinic or calendar.
+Hear an exact fictional appointment date, time, clinic and address. Discuss attendance or a cancellation/rescheduling preference. Review arrival guidance and ask administrative questions. Confirm a change after the read-back when the demo calendar is enabled. Basic mode gives a verbal recap.
 
 ### What remains simulated?
 
-Each conversation receives a fictional appointment on the following New York day, 2–2:45 PM Eastern. That time stays fixed. Attendance and change requests are only verbal recaps, not clinic updates.
+The basic reminder uses a fixed example on the next New York day. With tools enabled, use the fictional date of birth on screen to verify the visit. Confirmed changes affect only the demo calendar. Shared browser state expires after two hours.
 
 ### Why can’t I start a voice session?
 

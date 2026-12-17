@@ -1,8 +1,8 @@
 # Agora 歯科予約リマインダー デモ
 
-## 発信機能の開発ブランチ
+## ブラウザー予約とオプションの電話発信
 
-このブランチには独自 Twilio SIP 設定、最大5件への発信、5分以内の予約、架空のクリニックカレンダーを追加しています。`AGENT_TOOL_SERVER_URL` に有効な公開 HTTPS オリジンを設定すると、ブラウザー通話と電話は同じツールを使います。通話ごとにランダムな患者と既存の予約を用意し、生年月日を確認してから詳細を伝え、来院意向を記録し、明示的な読み上げ確認後に予約変更やキャンセルを行い、受付への引き継ぎ時に要約を渡し、相手違いや留守番電話の結果を記録します。ブラウザー音声も利用できます。カレンダーの状態はサーバーメモリのみで、常時稼働する単一サーバーが必要です。複数のサーバーレスインスタンスには対応しません。Cal.com には接続していません。 [Implementation / setup](docs/DENTAL-IMPLEMENTATION.md).
+デモカレンダーでは、通話ごとに架空の患者と予約を生成します。画面に表示された架空の生年月日で本人確認を行い、来院予定を記録し、空き時間を調べ、読み上げ内容を確認してから予約を変更またはキャンセルできます。Vercel では Redis を使って複数のインスタンスで予約を共有します。電話発信には Redis を設定しない単一の常駐サーバーと独自の Twilio SIP トランクが必要です。発信先は許可を得た最大 5 件です。 [Implementation / setup](docs/DENTAL-IMPLEMENTATION.md)
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
@@ -34,7 +34,7 @@
 - 架空の定期歯科検診の日時・住所・タイムゾーンを確認します。
 - 来院する・しない・未定・変更や取消の希望を伝えます。
 - 一般的な来院案内を確認します。医療上の準備は実際の診療所に確認してください。
-- 口頭のまとめだけで、予約更新・通知・保存は行いません。
+- デモカレンダーが有効な場合は読み上げ内容を確認してから変更を承認します。基本モードでは口頭で要約します。
 - **フィードバック：** 通話後に使い心地と作りたいものを伝えられます。用途が合わない場合は、開始ボタンの下の **Don't see your use case?** を選びます。セルフホストの場合は、`lib/submit-feedback.ts` で送信先を設定すると回答を収集できます。
 
 <a id="tech-stack"></a>
@@ -100,7 +100,7 @@ pnpm run doctor
 pnpm run dev
 ```
 
-[http://localhost:3000](http://localhost:3000) を開き、**Start dental reminder** を選んでマイクの使用を許可します。必要に応じて要約を依頼し、終了ボタン（**End session**）で通話を終えます。
+[http://localhost:3000](http://localhost:3000) を開き、**Start browser reminder** を選んでマイクの使用を許可します。必要に応じて要約を依頼し、終了ボタン（**End session**）で通話を終えます。
 
 各セッションは10分後に自動終了します。続けるには Start again を選択してください。
 
@@ -115,6 +115,7 @@ pnpm run dev
 1. ボタンからリポジトリを自分の Git アカウントにクローンし、Vercel に取り込みます。
 2. **Next.js** と Node.js 24 を選びます。
 3. **Environment Variables** で `NEXT_PUBLIC_AGORA_APP_ID` と `NEXT_AGORA_APP_CERTIFICATE` を設定してデプロイします。
+4. デモカレンダーを有効にするには、公開 HTTPS オリジンを `AGENT_TOOL_SERVER_URL` に、TLS、Lua、Pub/Sub に対応する Redis の接続先をサーバー専用の `REDIS_URL` に設定します。デプロイ後、`/api/dental/bootstrap` の `toolsEnabled` が `true` であることを確認します。
 
 Community の公式デモは、GitHub Actions で検証に成功した後に本番へデプロイします。README やドキュメントのみの変更ではデプロイせず、`main` のアプリ、静的アセット、依存関係、ビルド設定の変更で実行します。認証情報、パスフィルター、手動デプロイは[メンテナー向けデプロイ設定（英語）](https://github.com/AgoraIO-Community/agora-dental-reminder-demo/blob/main/docs/npm-release.md#production-website-deployment-with-github-actions)を参照してください。本番デプロイの workflow は Community リポジトリでのみ実行します。
 
@@ -122,10 +123,10 @@ Community の公式デモは、GitHub Actions で検証に成功した後に本�
 
 ## 使い方
 
-1. **Start dental reminder** を選び、マイクへのアクセスを許可します。
+1. **Start browser reminder** を選び、マイクへのアクセスを許可します。
 2. 例: “Please remind me of the dental appointment. I would like to discuss changing the time.”
 3. 来院する・しない・未定・変更や取消の希望を伝えます。
-4. 口頭のまとめだけで、予約更新・通知・保存は行いません。
+4. デモカレンダーが有効な場合は読み上げ内容を確認してから変更を承認します。基本モードでは口頭で要約します。
 
 ### アーキテクチャ
 
@@ -153,11 +154,11 @@ Please remind me of the dental appointment. I would like to discuss changing the
 
 ### 対応範囲は何ですか？
 
-架空の定期歯科検診の日時・住所・タイムゾーンを確認します。 来院する・しない・未定・変更や取消の希望を伝えます。 一般的な来院案内を確認します。医療上の準備は実際の診療所に確認してください。 口頭のまとめだけで、予約更新・通知・保存は行いません。
+架空の定期歯科検診の日時・住所・タイムゾーンを確認します。 来院する・しない・未定・変更や取消の希望を伝えます。 一般的な来院案内を確認します。医療上の準備は実際の診療所に確認してください。 デモカレンダーが有効な場合は読み上げ内容を確認してから変更を承認します。基本モードでは口頭で要約します。
 
 ### 実行されないことは何ですか？
 
-業務資料は架空の例です。結果は会話内のみで、外部システムへの書き込み・通知・継続保存はありません。
+患者と予約はすべて架空です。共有セッションは暗号化され、最長 2 時間で失効します。実際の診療所や Cal.com の記録は更新しません。
 
 ### 音声セッションを開始できないのはなぜですか？
 

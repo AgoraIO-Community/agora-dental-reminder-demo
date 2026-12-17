@@ -5,7 +5,7 @@ import { DentalError, maskPhone, publish, sessionById } from './state';
 /**
  * Ephemeral fictional clinic calendar. Each browser conversation or phone campaign gets a
  * freshly generated week-and-a-half of openings and one randomly chosen existing booking per
- * patient. Nothing is persisted: a server restart discards every calendar and visit.
+ * patient. Long-lived servers keep these in memory. Hosted browser calls use short-lived shared storage.
  */
 export const TIME_ZONE = 'America/New_York';
 export const CLINIC = {
@@ -108,6 +108,13 @@ function sweep() {
 /** Choose a random patient and one of the calendar's already booked slots in the next three business days. */
 export function createVisit(calendar: Calendar, owner: string, channel: Visit['channel'], phone?: string): Visit {
   sweep();
+  const visit = buildVisit(calendar, owner, channel, phone);
+  visits.set(visit.capability, visit);
+  return visit;
+}
+
+// Shared sessions must never register a second, process-local copy.
+export function buildVisit(calendar: Calendar, owner: string, channel: Visit['channel'], phone?: string): Visit {
   const soon = [...calendar.slots.entries()].filter(([id, slot]) => slot.holder === 'other' && calendar.days.slice(0, 3).some(day => id.startsWith(day)));
   if (!soon.length) throw new DentalError('The demo calendar has no booked appointment to remind.', 503);
   const [slotId, slot] = pick(soon);
@@ -118,7 +125,6 @@ export function createVisit(calendar: Calendar, owner: string, channel: Visit['c
     identity: { verified: false, attempts: 0, locked: false }, attendance: 'unknown', offered: [], events: [],
   };
   slot.holder = visit.id;
-  visits.set(visit.capability, visit);
   return visit;
 }
 

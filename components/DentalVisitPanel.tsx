@@ -16,18 +16,28 @@ export type DentalVisit = {
   events: { at: number; tool: string; detail: string }[];
 };
 
-/** Live view of this browser's fictional visits over the existing dental event stream. */
-export function useDentalVisits(enabled = true) {
-  const [visits, setVisits] = useState<DentalVisit[]>([]);
+// Keep the last committed view during reconnect and take one final snapshot on hang-up.
+export function useDentalVisit(id: string | undefined, ended: boolean) {
+  const [visit, setVisit] = useState<DentalVisit>();
+  const [disconnected, setDisconnected] = useState(false);
   useEffect(() => {
-    if (!enabled) return;
+    setDisconnected(false);
+    if (!id) return;
     const stream = new EventSource('/api/dental/events');
     stream.addEventListener('snapshot', event => {
-      try { setVisits(JSON.parse((event as MessageEvent).data).visits ?? []); } catch { /* keep the last good view */ }
+      try {
+        const visits: DentalVisit[] = JSON.parse((event as MessageEvent).data).visits;
+        const current = visits.find(v => v.id === id);
+        if (!current) return setDisconnected(true);
+        setVisit(previous => previous?.id === id && previous.revision > current.revision ? previous : current);
+        setDisconnected(false);
+        if (ended) stream.close();
+      } catch { setDisconnected(true); }
     });
+    stream.onerror = () => setDisconnected(true);
     return () => stream.close();
-  }, [enabled]);
-  return visits;
+  }, [id, ended]);
+  return { visit: visit?.id === id ? visit : undefined, disconnected };
 }
 
 const dob = (value: string) => new Date(value + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });

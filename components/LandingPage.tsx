@@ -24,7 +24,7 @@ import { ConversationPanel } from './agent-ui/conversation-panel';
 import { ErrorBoundary } from './ErrorBoundary';
 import { LoadingSkeleton } from './LoadingSkeleton';
 import { DentalCallLauncher } from './DentalCallLauncher';
-import { DentalVisitPanel, useDentalVisits } from './DentalVisitPanel';
+import { DentalVisitPanel, useDentalVisit } from './DentalVisitPanel';
 import { ConversationWorkspace } from './ConversationWorkspace';
 
 // Dynamically import the ConversationComponent with ssr disabled
@@ -114,8 +114,9 @@ export default function LandingPage() {
   const [sessionTimeRemaining, setSessionTimeRemaining] = useState(SESSION_LIMIT_MS / 1000);
   const stopInFlight = useRef(false);
   const [dentalVisitId, setDentalVisitId] = useState<string | undefined>();
-  const dentalVisits = useDentalVisits(Boolean(dentalVisitId));
-  const dentalVisit = dentalVisits.find(visit => visit.id === dentalVisitId);
+  const { visit: dentalVisit, disconnected: calendarOffline } = useDentalVisit(
+    showConversation || ended ? dentalVisitId : undefined, ended,
+  );
   // A choice made on screen is sent to the agent as a short caller message so the conversation follows it.
   const agentUid = agoraData?.agentUid;
   const tellAgent = useCallback((text: string) => {
@@ -373,7 +374,7 @@ export default function LandingPage() {
             : activity
         }
         inspection={inspection}
-        aside={(showConversation || ended) && dentalVisitId ? (dentalVisit ? <DentalVisitPanel visit={dentalVisit} live={!ended} onDecided={tellAgent} /> : <p className="dental-card dental-muted" role="status">Loading the fictional appointment…</p>) : undefined}
+        aside={(showConversation || ended) && dentalVisitId ? (dentalVisit ? <DentalVisitPanel visit={dentalVisit} live={!ended && !calendarOffline} onDecided={tellAgent} /> : <p className="dental-card dental-muted" role="status">Loading the fictional appointment…</p>) : undefined}
       >
         {ended ? (
           <section className="demo-session demo-session-ended">
@@ -446,7 +447,8 @@ export default function LandingPage() {
                   }
                   feedback={
                     <>
-                      <DentalVisitPanel visit={dentalVisit} variant="compact" onDecided={tellAgent} />
+                      {calendarOffline && <p className="dental-error" role="status">Appointment updates are interrupted. Check the current appointment before confirming a change.</p>}
+                      <DentalVisitPanel visit={dentalVisit} variant="compact" live={!calendarOffline} onDecided={tellAgent} />
                       {agentJoinError && (
                         <Alert variant="destructive">
                           <AlertDescription>

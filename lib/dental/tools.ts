@@ -32,13 +32,13 @@ const schema = (properties: Spec['properties'], extra: Spec['properties'] = {}) 
 });
 
 /** Browser (Engine v2): the visit capability travels in a header the model never sees. */
-export function browserTools(origin: string, calendar: Calendar, capability: string): LlmTool[] {
+export function browserTools(origin: string, calendar: Calendar, capability: string, secret = toolSecret): LlmTool[] {
   return toolSpecs(calendar).map(spec => ({
     type: 'function',
     function: { name: spec.name, description: spec.description, parameters: schema(spec.properties) },
     server: {
       method: 'POST', url: `${origin}/api/dental/tools/${spec.name}`, timeout_ms: 10000,
-      headers: { Authorization: `Bearer ${toolSecret}`, 'X-Dental-Visit': capability, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${secret}`, 'X-Dental-Visit': capability, 'Content-Type': 'application/json' },
       body: Object.fromEntries(Object.keys(spec.properties).map(key => [key, `{{args.${key}}}`])),
     },
   }));

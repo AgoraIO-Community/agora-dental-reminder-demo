@@ -51,7 +51,7 @@ A relevant main update deploys the website independently of npm publication. A f
 
 ## Production website deployment with GitHub Actions
 
-`.github/workflows/deploy.yml` targets a new Vercel project named `agora-dental-reminder-demo`. The planned production URL is https://agora-dental-reminder-demo.vercel.app. Keep Vercel native Git deployment disconnected: it would bypass this workflow's file filters and verification gate. This workflow deploys production from main only. It does not deploy feature branches, PRs, forks or generated repositories.
+`.github/workflows/deploy.yml` targets a new Vercel project named `agora-dental-reminder-demo`. The production URL is https://agora-dental-reminder-demo.vercel.app. Keep Vercel native Git deployment disconnected: it would bypass this workflow's file filters and verification gate. This workflow deploys production from main only. It does not deploy feature branches, PRs, forks or generated repositories.
 
 Configure these repository Actions settings:
 
@@ -63,6 +63,8 @@ Configure these repository Actions settings:
 | Variable | `VERCEL_PROJECT_ID` | Vercel project ID for this demo |
 
 Keep the real App Certificate and optional vendor credentials in Vercel's Production environment. Do not copy them into the workflow, repository or GitHub Secrets. `NEXT_PUBLIC_AGORA_APP_ID` is public and inlined into browser code at build time; supply its actual value through the GitHub Secret named above and retain the matching value in Vercel for server runtime. The verification job uses synthetic credentials on its own runner. A separate deployment runner builds with the actual public App ID, then uploads prebuilt output. The real App Certificate is read only when server requests run on Vercel. Environment values are not downloaded to Actions.
+
+Set `REDIS_URL` on the Vercel **Production** project for browser appointments. Use a TLS Redis endpoint supporting Lua, `SET KEEPTTL` and Pub/Sub. The deploy command injects `AGENT_TOOL_SERVER_URL` from the canonical website origin. The candidate and the promoted site must each pass `.github/check-dental.mjs`. It checks that a new browser has appointment tools and can receive its own empty SSE snapshot. A failure on the candidate prevents promotion. This check places no calls. Verify a real voice conversation separately after promotion.
 
 ### Automatic and manual triggers
 
@@ -82,7 +84,7 @@ Manual dispatch, push, PR updates and merging are distinct remote writes that re
 
 ### Build, acceptance and recovery
 
-The workflow calls the existing CI workflow, including `pnpm run verify` and `pnpm run npm:test`. Deployment waits for successful verification, then uses Node.js 24, pnpm 9.15.9 and Vercel CLI 58.4.4. It generates `.vercel/project.json` from the project identifiers, `package.json` and the relevant `vercel.json` settings; no `vercel pull` is needed. It builds with `vercel build --prod --standalone` using the actual public App ID from GitHub, checks that the output is self-contained, then uploads with `vercel deploy --prebuilt --prod`. The command waits for deployment completion; source commit and repository metadata identify the uploaded revision. Production runs are serialized, and an active run is not canceled by a newer request. A newer queued run can replace an older pending run under GitHub's concurrency rules; runs are not a guaranteed FIFO queue.
+The workflow calls the existing CI workflow, including `pnpm run verify` and `pnpm run npm:test`. Deployment waits for successful verification, then uses Node.js 24, pnpm 9.15.9 and Vercel CLI 58.4.4. It generates `.vercel/project.json` from the project identifiers, `package.json` and the relevant `vercel.json` settings; no `vercel pull` is needed. It builds with `vercel build --prod --standalone` using the actual public App ID from GitHub, checks that the output is self-contained, then uploads with `vercel deploy --prebuilt --prod --skip-domain`. The command waits for deployment completion; source commit and repository metadata identify the uploaded revision. Production runs are serialized, and an active run is not canceled by a newer request. A newer queued run can replace an older pending run under GitHub's concurrency rules; runs are not a guaranteed FIFO queue.
 
 CLI 58.4.4's pull resolver requires team metadata; a project-scoped token can return project HTTP 200 but team HTTP 403 (Vercel team ID for the new project), causing pull to fail before building. Complete local settings let build skip that resolver. The deploy path, including prebuilt deployment, allows unavailable team metadata when the project lookup succeeds. A denied project lookup still fails. This does not establish the token's publication permissions; a live run must verify those separately.
 

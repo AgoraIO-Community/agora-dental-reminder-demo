@@ -2,6 +2,25 @@
 
 The default demo is an actual browser voice conversation through Agora RTC/RTM. No phone configuration or database is required. With BYO Twilio Elastic SIP Trunk configuration, the app creates a saved dental agent and an outbound campaign using the `agora-platform` npm alias for `agora-agents@3.0.0-alpha.4`. The existing Engine SDK remains separate for browser voice.
 
+## Browser appointments
+
+The browser uses Agora RTC and RTM. No phone account is needed. Use the fictional name and date of birth shown on the appointment desk. Never provide a real patient's information.
+
+| Deployment | Configuration | Result |
+| --- | --- | --- |
+| Browser reminder | Missing or invalid `AGENT_TOOL_SERVER_URL`, or Vercel without a valid `REDIS_URL` | Conversation only. No appointment tools. |
+| One long-running Node server | Valid `AGENT_TOOL_SERVER_URL` and no `REDIS_URL` | In-memory fictional appointments. Optional BYO SIP. |
+| Vercel or shared browser deployment | Valid `AGENT_TOOL_SERVER_URL` and `REDIS_URL` | Shared fictional appointments. Phone settings and campaign submission are unavailable here. |
+
+1. Configure the Agora App ID and server-only App Certificate on every instance. Set `AGENT_TOOL_SERVER_URL` to this deployment's public HTTPS origin, without a path. Agora must be able to reach the tool URLs. Keep preview and production callbacks separate.
+2. On Vercel set the server-only `REDIS_URL` to a Redis 6+ endpoint that supports Lua, `SET KEEPTTL` and Pub/Sub. Use TLS (`rediss://`) outside local development. Allow one additional subscriber connection per open appointment stream. The official deployment workflow supplies the production callback origin. A self-hosted deployment must supply its own.
+3. With the same browser cookie, check `GET /api/dental/bootstrap` for `toolsEnabled: true` and `GET /api/dental/events` for an initial snapshot. A configured store that cannot be reached fails closed. Restoring the connection allows setup to be retried. Do not start a second session to retry an uncertain change.
+4. Run `pnpm run check:redis` with a local `redis-server` executable. This starts its own loopback Redis and two Node workers. The Agora transport is intercepted. Use separate live voice acceptance for the hosted callback, speech recognition, spoken read-back and confirmed page result.
+
+The shared store contains only browser visits, including the fictional calendar and brief hand-off summaries. A random HttpOnly cookie identifies the owner. A separate HMAC authenticates the callback for one visit. The server derives separate keys from the App Certificate, App ID and environment. It encrypts stored state using AES-256-GCM. Changing the certificate invalidates existing sessions. Each record expires after two hours, even across updates. Tool and screen mutations are limited to the ten-minute visit window. At most 20 visits are kept per session, reclaiming closed or expired visits first.
+
+Concurrent tool and screen actions compare and replace the encrypted record atomically. A losing action reads the committed decision before returning. Pub/Sub carries only a change signal. The authorized SSE handler reads the current snapshot after subscribing and on reconnect. Lost updates disable screen confirmation until a fresh snapshot arrives. Redis stores no SIP credentials or phone campaigns.
+
 ## Phone setup
 
 1. Configure Agora App ID and App Certificate in `.env.local` (the existing browser credentials also authenticate Platform Preview).
@@ -14,7 +33,7 @@ A confirmed campaign places real calls. Settings save does not import a number o
 
 ## State and callbacks
 
-Use one long-lived Node process. Cookie ownership, pending request records, imported-number handles, tool grants and listeners live in memory. No Redis is required. Multiple serverless instances are **not supported** by this memory store. Restart loses local recovery state while an already accepted provider campaign may continue: recover or cancel it in Agora Console. Do not blindly submit again after a restart or ambiguous response.
+For phone campaigns, use one long-lived Node process outside Vercel with `REDIS_URL` unset. Cookie ownership, pending request records, imported-number handles, tool grants and listeners live in memory. No Redis is required. Multiple serverless instances are **not supported** by this memory store. Restart loses local recovery state while an already accepted provider campaign may continue: recover or cancel it in Agora Console. Do not blindly submit again after a restart or ambiguous response.
 
 Configure Platform Preview webhooks for `1001` and `1201` at `/api/dental/webhooks` and set `AGORA_PLATFORM_WEBHOOK_SECRET`. HMAC-SHA256 validates the raw body before parsing. A unique saved agent name binds signed session events to the campaign; subsequent telephony events bind by session ID and expected caller/recipient. The browser receives scoped SSE updates, with no status polling loop. Out-of-order/duplicate events are handled; unknown events are not broadcast. A terminal call event triggers one aggregate provider refresh. Manual Check status reconciles uncertain creation using the unique campaign name and agent ID.
 
@@ -33,7 +52,7 @@ When `AGENT_TOOL_SERVER_URL` is a public HTTPS origin (for local development, an
 - **Phone call settings**: the greeting says it is an automated assistant. `voicemail.mode` is `continue` so the agent can leave the detail-free message, `end_call` covers user request, conversation complete, AI assistant and fax, filler phrases play after 1.5 seconds of tool wait, and the agent asks "Are you still there?" after 8 seconds of silence.
 - **Credentials**: browser tools send the visit capability in an `X-Dental-Visit` header the model never sees. Platform variables do not expand in tool headers, so phone agents receive the capability as a private variable and copy it into tool arguments. Either way it only isolates fictional visits; it is not patient authentication.
 
-State is ephemeral server memory: a restart discards calendars, visits and tool credentials. That is intended for this demo, but it needs one long-lived Node process; multiple serverless instances can route a tool call to an instance that never saw the visit. With a blank `AGENT_TOOL_SERVER_URL`, browser voice keeps the original conversation-only reminder and phone calls give a general reminder with no tools. A malformed origin falls back to browser conversation and blocks paid calls until corrected or cleared. This check validates URL format only. No SMS, email, Cal.com write, real staff notification or clinic record integration is claimed.
+In single-process mode, a restart discards calendars, visits and tool credentials. Browser deployments with Redis can serve callbacks on any instance. With a blank `AGENT_TOOL_SERVER_URL`, browser voice keeps the original conversation-only reminder and phone calls give a general reminder with no tools. A malformed origin falls back to browser conversation and blocks paid calls until corrected or cleared. This check validates URL format only. No SMS, email, Cal.com write, real staff notification or clinic record integration is claimed.
 
 To place one test call from the terminal against a running app, use `pnpm dental:call +14155550100 --yes [--in 2]`. It prints the fictional patient to role-play, call states and each agent action.
 

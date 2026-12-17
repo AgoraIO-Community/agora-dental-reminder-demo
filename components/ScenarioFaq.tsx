@@ -9,16 +9,16 @@ import {
 } from './ui/dialog';
 
 const questions = [
-  { question: 'Can it call my phone?', answer: 'Yes, after you supply your own Twilio SIP trunk, enter one number or up to five CSV recipients, and explicitly confirm the list and time. Without telephony configuration, Start dental reminder opens a real browser voice conversation.' },
+  { question: 'Can it call my phone?', answer: 'The hosted demo uses browser audio. A dedicated single-server installation can call up to five approved numbers after you supply a Twilio SIP trunk and confirm the list and time.' },
   { question: 'Does it update a real calendar?', answer: 'No. When the demo calendar is enabled, Riley can confirm, move or cancel your appointment on a fictional clinic calendar that exists only for this call. No real clinic record or Cal.com calendar changes.' },
-  { question: 'Where are SIP settings stored?', answer: 'Only in server memory for your browser session, or in server environment variables. They are never saved in browser storage. Restarting this demo loses local settings and tracking, but an accepted phone campaign may continue in Agora.' },
+  { question: 'Where are SIP settings stored?', answer: 'On a single-server installation, settings stay in server memory for your browser session or in server environment variables. They are never saved in browser storage. Restarting this demo loses local settings and tracking, but an accepted phone campaign may continue in Agora.' },
   {
     "question": "How long does a session last?",
     "answer": "Browser sessions end automatically after 10 minutes; phone calls have a five-minute limit. For browser sessions, choose Start again to continue."
   },
   {
     "question": "How do I start a conversation?",
-    "answer": "Choose Start dental reminder and allow microphone access when asked. Speak in English and describe what you need. You can mute or end the conversation with the voice controls."
+    "answer": "Choose Start browser reminder and allow microphone access when asked. Speak in English and describe what you need. You can mute or end the conversation with the voice controls."
   },
   {
     "question": "What should I say?",
@@ -42,7 +42,7 @@ const questions = [
   },
   {
     "question": "What if my microphone does not work?",
-    "answer": "Check microphone permission, your selected input device and mute status, then try Start dental reminder again."
+    "answer": "Check microphone permission, your selected input device and mute status, then try Start browser reminder again."
   }
 ];
 

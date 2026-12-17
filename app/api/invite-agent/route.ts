@@ -14,9 +14,9 @@ import { TOKEN_LIFETIME_SECONDS } from '@/lib/agora';
 import { RUNTIME_PROFILE } from '@/lib/runtime-profile';
 import { getScenarioConfig, getScenarioPrompt } from '@/lib/agent-config';
 import { getScenarioTools } from '@/lib/agent-tools';
-import { browserSession, COOKIE } from '@/lib/dental/state';
-import { createCalendar, createVisit } from '@/lib/dental/calendar';
-import { browserGreeting, browserTools, dentalPrompt, toolOrigin } from '@/lib/dental/tools';
+import { setBrowserCookie, startBrowserVisit } from '@/lib/dental/browser';
+import { browserGreeting, dentalPrompt } from '@/lib/dental/tools';
+import { DentalError, errorResponse } from '@/lib/dental/state';
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -50,10 +50,9 @@ export async function POST(request: NextRequest) {
     const scenario = getScenarioConfig();
     // With a public tool origin, each conversation gets a fresh fictional calendar and a random
     // patient with an existing booking. Without one, the original conversation-only reminder runs.
-    const origin = toolOrigin();
-    const dental = origin ? browserSession(request, true) : undefined;
-    const visit = dental ? createVisit(createCalendar(), dental.id, 'browser') : undefined;
-    const scenarioTools = origin && visit ? browserTools(origin, visit.calendar, visit.capability) : getScenarioTools();
+    const dental = await startBrowserVisit(request);
+    const visit = dental?.visit;
+    const scenarioTools = dental?.tools ?? getScenarioTools();
     const instructions = visit ? dentalPrompt('browser', visit.patient.first) : getScenarioPrompt(scenario.id);
     const greeting = visit ? browserGreeting(visit.patient.first) : scenario.greeting;
 
@@ -190,18 +189,11 @@ export async function POST(request: NextRequest) {
       state: 'RUNNING',
       dental_visit_id: visit?.id,
     } as AgentResponse);
-    if (dental) response.cookies.set(COOKIE, dental.id, { httpOnly: true, sameSite: 'strict', secure: request.nextUrl.protocol === 'https:', path: '/', maxAge: 7200 });
+    if (dental) setBrowserCookie(request, response, dental.id);
     return response;
   } catch (error) {
-    console.error('Error starting conversation:', error);
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Failed to start conversation',
-      },
-      { status: 500 },
-    );
+    if (error instanceof DentalError) return errorResponse(error);
+    // Provider errors can include callback headers or connection credentials.
+    return NextResponse.json({ error: 'Failed to start conversation' }, { status: 500 });
   }
 }
