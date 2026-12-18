@@ -177,6 +177,8 @@ Licensed under the [MIT License](LICENSE). Retain the [third-party notices](THIR
 - **[Docs](https://docs.agora.io/en/ai):** Learn how to build and extend voice agents.
 - **[Console](https://console.agora.io/):** Create projects and manage credentials and usage.
 
-## Embedded preview
+## Browser preview
 
-Serve the parent page and demo over HTTPS. Delegate microphone access with `allow="microphone"` on the iframe and permit the demo origin in the parent Permissions Policy. Allow a user gesture before voice starts. End voice before closing the preview. Navigation also requests a best-effort agent stop. If microphone access is blocked, open the demo in a new tab. Browser storage may be partitioned by the embedding site.
+Open the calendar demo as a top-level page from an external website. The appointment stream uses an HTTP-only `SameSite=Strict` session cookie. A cross-site iframe can display the page but cannot reliably recover a visit or receive calendar updates. Keep settings and outbound calls on a trusted host.
+
+For a same-site preview, use HTTPS and delegate microphone access with `allow="microphone"`. Start only after a user gesture and end the reminder before closing the preview. Navigation also requests a best-effort agent stop.
