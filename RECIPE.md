@@ -6,7 +6,7 @@ With a public HTTPS `AGENT_TOOL_SERVER_URL`, the browser can verify a fictional 
 
 ## 1. Basic reminder overview
 
-Hear a fictional Boston dental appointment reminder and discuss attendance, cancellation or rescheduling intentions without changing clinic records. This is one fictional dental appointment, not a patient record or evidence of an actual clinic visit. No patient lookup, appointment system, dialer, notification, calendar or external action is connected. Never claim an attendance response was saved, an appointment was changed or cancelled, or a message was sent. Do not disclose further details after a wrong-person response. Do not collect patient identifiers, medical history, insurance or payment information. Do not diagnose, invent clinical preparation rules or promise treatment outcomes. The caller may discuss preferences, but only the original configured appointment has a time.
+Hear a fictional Boston dental appointment reminder and discuss attendance, cancellation or rescheduling intentions without changing clinic records. This is one fictional dental appointment, not a patient record or evidence of an actual clinic visit. With the callback disabled, this conversation has no lookup, calendar or dialer. Never claim an attendance response was saved, an appointment was changed or cancelled, or a message was sent. Do not disclose further details after a wrong-person response. Do not collect patient identifiers, medical history, insurance or payment information. Do not diagnose, invent clinical preparation rules or promise treatment outcomes. The caller may discuss preferences, but only the original configured appointment has a time.
 
 ## 2. Try the Demo
 
@@ -14,9 +14,11 @@ Use [local setup](https://github.com/AgoraIO-Community/agora-dental-reminder-dem
 
 ## 3. Architecture & Tech Stack
 
-Next.js, React, TypeScript, Agora Conversational AI, Agents SDK, RTC and RTM. The existing browser voice lifecycle is unchanged. Next.js signs tokens and starts/stops the managed Agent; no business database or external action is connected.
+Next.js, React, TypeScript, Agora Conversational AI, Agents SDK, RTC and RTM. Next.js signs tokens and starts or stops the managed agent. Appointment mode uses simulated visits and calendar slots. Only the separate SIP campaign option places real calls. It requires a configured trunk and approved test numbers.
 
 ## 4. Prerequisites & Configuration
+
+From a parent directory, sign in with the Agora CLI and run `agora init my-app --recipe agora-dental-reminder-demo`, then `cd my-app`. Use `--project <project-id>` to select an existing project. Keep the generated `.env.local` and complete the configuration below.
 
 Use Node.js 24, pnpm 9.15.9 and an Agora project with Conversational AI enabled. Create `.env.local` from `env.local.example` only when absent. Set public `NEXT_PUBLIC_AGORA_APP_ID` at build/runtime and server-only `NEXT_AGORA_APP_CERTIFICATE`. Never expose the certificate in browser code. The default managed models need no separate vendor key.
 
