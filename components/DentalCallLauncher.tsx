@@ -1,5 +1,7 @@
 'use client';
 
+import { dentalEndpoint, embeddedPreview } from '@/lib/dental/preview';
+
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, CalendarCheck, CalendarClock, CalendarX, Loader2, Mic, Phone, Settings2, ShieldCheck } from 'lucide-react';
 import { Button } from './ui/button';
@@ -70,19 +72,21 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
   const [submissionUncertain, setSubmissionUncertain] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [embedded, setEmbedded] = useState(false);
   const [zone, setZone] = useState('America/New_York');
 
   const applyBootstrap = (data: Bootstrap) => { setBootstrap(data); setCampaigns(data.campaigns); setVisits(data.visits ?? []); setLoadError(false); };
   useEffect(() => {
     let cancelled = false;
+    setEmbedded(embeddedPreview());
     setZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
     let stream: EventSource | null = null;
-    request<Bootstrap>('/api/dental/bootstrap').then(data => {
+    request<Bootstrap>(dentalEndpoint('/api/dental/bootstrap')).then(data => {
       if (cancelled) return;
       applyBootstrap(data);
       // Shared browser appointments subscribe only while the appointment desk is open.
       if (!data.settingsEnabled) return;
-      stream = new EventSource('/api/dental/events');
+      stream = new EventSource(dentalEndpoint('/api/dental/events'));
       stream.addEventListener('snapshot', event => {
         try { const data = JSON.parse((event as MessageEvent).data); setCampaigns(data.campaigns); setVisits(data.visits ?? []); setStreamLost(false); }
         catch { setStreamLost(true); }
@@ -156,7 +160,7 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
             {isLoading ? <Loader2 className="animate-spin" /> : <Mic />}
             {isLoading ? 'Connecting…' : 'Start browser reminder'}
           </Button>
-          <Button variant="outline" onClick={onBuild}>Build Now <ArrowUpRight /></Button>
+          {!embedded && <Button variant="outline" onClick={onBuild}>Build Now <ArrowUpRight /></Button>}
         </div>
         <p className="dental-hint">Microphone required · 10-minute session · No phone call</p>
         {error && <div className="dental-error" role="alert">{error}</div>}

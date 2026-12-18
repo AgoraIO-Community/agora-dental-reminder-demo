@@ -179,6 +179,6 @@ Licensed under the [MIT License](LICENSE). Retain the [third-party notices](THIR
 
 ## Browser preview
 
-Open the calendar demo as a top-level page from an external website. The appointment stream uses an HTTP-only `SameSite=Strict` session cookie. A cross-site iframe can display the page but cannot reliably recover a visit or receive calendar updates. Keep settings and outbound calls on a trusted host.
+For the shared browser deployment, add `?embed=true` to the iframe URL. HTTPS same-origin API requests use a separate HTTP-only, Secure, partitioned calendar cookie in this mode. Standalone sessions and dedicated phone deployments keep strict cookies. If the browser blocks embedded storage or calendar updates fail, open the demo in a new tab. Keep settings and outbound calls on a trusted host.
 
-For a same-site preview, use HTTPS and delegate microphone access with `allow="microphone"`. Start only after a user gesture and end the reminder before closing the preview. Navigation also requests a best-effort agent stop.
+Use HTTPS and delegate microphone access with `allow="microphone"`. Start only after a user gesture and end the reminder before closing the preview. Navigation also requests a best-effort agent stop.

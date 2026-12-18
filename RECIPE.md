@@ -10,7 +10,7 @@ Hear a fictional Boston dental appointment reminder and discuss attendance, canc
 
 ## 2. Try the Demo
 
-Use [local setup](https://github.com/AgoraIO-Community/agora-dental-reminder-demo/blob/main/README.md#run-it). Choose `Start browser reminder`, allow microphone access and try: “Please remind me of the dental appointment. I would like to discuss changing the time.” Ask for a verbal recap before ending. Each session ends after ten minutes. No real outbound phone call is placed. Open the calendar demo in a new tab when linking from a different site. A cross-site iframe cannot send the strict session cookie needed by the appointment stream.
+Use [local setup](https://github.com/AgoraIO-Community/agora-dental-reminder-demo/blob/main/README.md#run-it). Choose `Start browser reminder`, allow microphone access and try: “Please remind me of the dental appointment. I would like to discuss changing the time.” Ask for a verbal recap before ending. Each session ends after ten minutes. No real outbound phone call is placed. Use `?embed=true` for an HTTPS iframe on the shared browser deployment. Offer a new tab if the browser blocks embedded storage.
 
 ## 3. Architecture & Tech Stack
 

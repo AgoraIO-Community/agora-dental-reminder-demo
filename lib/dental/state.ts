@@ -54,6 +54,14 @@ export function sharedBrowserMode() {
     return Boolean(process.env.VERCEL_ENV || process.env.VERCEL || process.env.REDIS_URL?.trim());
 }
 
+// Only the shared browser deployment can opt in. Never relax phone-session cookies.
+export function calendarCookie(request: NextRequest) {
+    const framed = sharedBrowserMode() && request.nextUrl.protocol === 'https:' &&
+        request.nextUrl.searchParams.get('embed') === 'true' &&
+        request.headers.get('sec-fetch-site') === 'same-origin';
+    return framed ? '__Host-dental-preview' : COOKIE;
+}
+
 export function browserSession(request: NextRequest, create = false): BrowserSession {
     if (sharedBrowserMode()) throw new DentalError('Phone mode requires a dedicated single-server deployment.', 403);
     const id = request.cookies.get(COOKIE)?.value;

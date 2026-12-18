@@ -1,5 +1,7 @@
 'use client';
 
+import { dentalEndpoint } from '@/lib/dental/preview';
+
 import { useState, useRef, Suspense, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { FeedbackDrawer, PostCallFeedback } from './DemoFeedback';
@@ -183,7 +185,7 @@ export default function LandingPage() {
       //    can subscribe immediately. Agent invite is non-fatal.
       const [agentData, rtm] = await Promise.all([
         // 2a. Start the AI agent
-        fetch('/api/invite-agent', {
+        fetch(dentalEndpoint('/api/invite-agent'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

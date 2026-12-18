@@ -1,5 +1,7 @@
 'use client';
 
+import { dentalEndpoint } from '@/lib/dental/preview';
+
 import { useEffect, useState } from 'react';
 import { CalendarDays, ChevronDown, Headset, ShieldCheck, ShieldX, UserRound } from 'lucide-react';
 import { Button } from './ui/button';
@@ -23,7 +25,7 @@ export function useDentalVisit(id: string | undefined, ended: boolean) {
   useEffect(() => {
     setDisconnected(false);
     if (!id) return;
-    const stream = new EventSource('/api/dental/events');
+    const stream = new EventSource(dentalEndpoint('/api/dental/events'));
     stream.addEventListener('snapshot', event => {
       try {
         const visits: DentalVisit[] = JSON.parse((event as MessageEvent).data).visits;
@@ -62,7 +64,7 @@ export function DentalVisitPanel({ visit, live = true, variant = 'full', onDecid
     if (!visit.review) return;
     setBusy(true); setError('');
     try {
-      const response = await fetch(`/api/dental/visits/${encodeURIComponent(visit.id)}/review`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reviewId: visit.review.id, decision }) });
+      const response = await fetch(dentalEndpoint(`/api/dental/visits/${encodeURIComponent(visit.id)}/review`), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reviewId: visit.review.id, decision }) });
       const result = await response.json();
       if (!response.ok || !['confirmed', 'kept_original'].includes(result.status)) {
         setError(result.error ?? 'Could not save that choice. Check the current appointment.');
