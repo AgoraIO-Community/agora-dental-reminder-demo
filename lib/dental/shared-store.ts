@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID }
 import Redis from 'ioredis';
 import type { NextRequest } from 'next/server';
 import type { Visit } from './calendar';
-import { COOKIE, DentalError, equalSecret } from './state';
+import { calendarCookie, DentalError, equalSecret } from './state';
 
 // Only fictional browser visits belong here. A request may arrive at any instance.
 type Session = { expires: number; visits: Visit[] };
@@ -79,7 +79,7 @@ function decode(ref: string, raw: string): Session {
 }
 
 export function ownerRef(request: NextRequest) {
-  const cookie = request.cookies.get(COOKIE)?.value;
+  const cookie = request.cookies.get(calendarCookie(request))?.value;
   if (!cookie || !/^[0-9a-f-]{36}$/.test(cookie)) throw expired();
   return derive('owner:' + cookie).toString('hex');
 }
@@ -91,7 +91,7 @@ export async function readSession(ref: string) {
 }
 
 export async function openSession(request: NextRequest, minimumRemaining = 0) {
-  const id = request.cookies.get(COOKIE)?.value;
+  const id = request.cookies.get(calendarCookie(request))?.value;
   if (id) {
     try {
       const ref = ownerRef(request);

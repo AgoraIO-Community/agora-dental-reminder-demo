@@ -2,13 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { buildVisit, createCalendar, createVisit, visitView } from './calendar';
 import { bootstrap } from './config';
 import { TOKEN_LIFETIME_SECONDS } from '../agora';
-import { browserSession, COOKIE, DentalError, sharedBrowserMode } from './state';
+import { browserSession, calendarCookie, COOKIE, DentalError, sharedBrowserMode } from './state';
 import { openSession, sharedConfigured, sharedGrant, updateSession } from './shared-store';
 import { browserTools, toolOrigin } from './tools';
 
 export function setBrowserCookie(request: NextRequest, response: NextResponse, id: string) {
-  response.cookies.set(COOKIE, id, {
-    httpOnly: true, sameSite: 'strict', secure: request.nextUrl.protocol === 'https:', path: '/', maxAge: 7200,
+  const name = calendarCookie(request);
+  const framed = name !== COOKIE;
+  response.cookies.set(name, id, {
+    httpOnly: true, sameSite: framed ? 'none' : 'strict', partitioned: framed, secure: request.nextUrl.protocol === 'https:', path: '/', maxAge: 7200,
   });
 }
 
