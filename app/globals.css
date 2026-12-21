@@ -918,3 +918,7 @@ button:disabled {
 .demo-business button, .demo-business input, .demo-business select { max-width: 100%; }
 .demo-session-ended { margin-bottom: 32px; }
 @media (max-width: 800px) { .demo-business { padding: 0 20px 32px; } }
+
+html[data-recipe-embed] .demo-shell .demo-header {
+  display: none;
+}
