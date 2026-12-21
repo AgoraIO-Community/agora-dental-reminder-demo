@@ -1,6 +1,6 @@
 'use client';
 
-import { dentalEndpoint, embeddedPreview } from '@/lib/dental/preview';
+import { dentalEndpoint } from '@/lib/dental/preview';
 
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, CalendarCheck, CalendarClock, CalendarX, Loader2, Mic, Phone, Settings2, ShieldCheck } from 'lucide-react';
@@ -72,13 +72,11 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
   const [submissionUncertain, setSubmissionUncertain] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
-  const [embedded, setEmbedded] = useState(false);
   const [zone, setZone] = useState('America/New_York');
 
   const applyBootstrap = (data: Bootstrap) => { setBootstrap(data); setCampaigns(data.campaigns); setVisits(data.visits ?? []); setLoadError(false); };
   useEffect(() => {
     let cancelled = false;
-    setEmbedded(embeddedPreview());
     setZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
     let stream: EventSource | null = null;
     request<Bootstrap>(dentalEndpoint('/api/dental/bootstrap')).then(data => {
@@ -160,7 +158,7 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
             {isLoading ? <Loader2 className="animate-spin" /> : <Mic />}
             {isLoading ? 'Connecting…' : 'Start browser reminder'}
           </Button>
-          {!embedded && <Button variant="outline" onClick={onBuild}>Build Now <ArrowUpRight /></Button>}
+          <Button variant="outline" data-recipe-build="" onClick={onBuild}>Build Now <ArrowUpRight /></Button>
         </div>
         <p className="dental-hint">Microphone required · 10-minute session · No phone call</p>
         {error && <div className="dental-error" role="alert">{error}</div>}

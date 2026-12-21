@@ -425,7 +425,7 @@ export default function LandingPage() {
             <div className="demo-ended-actions">
               <Button variant="outline" onClick={handleStartConversation}>Start again</Button>
               <Button variant="ghost" onClick={() => setEnded(false)}>Back to reminders</Button>
-              <Button onClick={openBuild}>Build Now</Button>
+              <Button data-recipe-build="" onClick={openBuild}>Build Now</Button>
             </div>
             <PostCallFeedback />
           </section>
