@@ -52,6 +52,7 @@ jobs:
       VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
       NEXT_PUBLIC_DEMO_ANALYTICS_ORIGIN: https://agora-dental-reminder-demo.vercel.app
       NEXT_PUBLIC_DEMO_ANALYTICS_CONTENT_SLUG: agora-dental-reminder-demo
+      NEXT_PUBLIC_RECIPE_URL: https://recipes.agora.io/recipes/agora-dental-reminder-demo
     steps:
       - uses: actions/checkout@v4
         with:
