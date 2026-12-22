@@ -1,3 +1,5 @@
+> **v3 GA update:** the app now uses the published `agora-agents` 3 package (no `agora-platform` alpha alias) for both the browser session and phone campaigns. The GA API base is `https://agents.api.agora.io/v1/projects/{appid}`, without the `/conversational-ai` prefix. Preview-era endpoint and field details below are kept as history; the code follows the GA contract (`max_call_duration_ms`, `end_call.on_voicemail`, `transfer_enabled` with `transfer` rules, `filler_words.enabled`). Numbers and campaigns require HTTP Basic authentication with `AGORA_CUSTOMER_ID` and `AGORA_CUSTOMER_SECRET`.
+
 > **December 14 implementation update:** The current scope now includes Platform Preview campaigns (single phone or CSV of up to five unique numbers), BYO SIP settings, explicit recipient/time confirmation and a real browser voice fallback. This supersedes earlier no-campaign, mandatory OTP and fixed-allowlist proposals below. See [current implementation and limitations](DENTAL-IMPLEMENTATION.md). These historical planning details are not a claim that Cal.com is implemented.
 
 # Dental phone setup — Agora Platform Preview and Twilio

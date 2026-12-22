@@ -41,6 +41,8 @@ export function configuration(s: BrowserSession) {
             missing.push(issue);
         if (!process.env.NEXT_AGORA_APP_CERTIFICATE)
             missing.push('Agora App Certificate');
+        if (!process.env.AGORA_CUSTOMER_ID?.trim() || !process.env.AGORA_CUSTOMER_SECRET?.trim())
+            missing.push('Agora Customer ID and Customer Secret');
         if (!process.env.NEXT_PUBLIC_AGORA_APP_ID)
             missing.push('Agora App ID');
     }

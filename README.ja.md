@@ -2,9 +2,11 @@
 
 ## ブラウザー予約とオプションの電話発信
 
-デモカレンダーでは、通話ごとに架空の患者と予約を生成します。画面に表示された架空の生年月日で本人確認を行い、来院予定を記録し、空き時間を調べ、読み上げ内容を確認してから予約を変更またはキャンセルできます。Vercel では Redis を使って複数のインスタンスで予約を共有します。電話発信には Redis を設定しない単一の常駐サーバーと独自の Twilio SIP トランクが必要です。発信先は許可を得た最大 5 件です。 [Implementation / setup](docs/DENTAL-IMPLEMENTATION.md)
+デモカレンダーでは、通話ごとに架空の患者と予約を生成します。画面に表示された架空の生年月日で本人確認を行い、来院予定を記録し、空き時間を調べ、読み上げ内容を確認してから予約を変更またはキャンセルできます。Vercel では Redis を使って複数のインスタンスで予約を共有します。電話発信には Redis を設定しない単一の常駐サーバーと独自の Twilio SIP トランクが必要です。発信先は許可を得た最大 5 件です。番号のインポートとキャンペーンは HTTP Basic 認証を使うため、電話モードにはサーバー専用の Agora Console RESTful API 認証情報 `AGORA_CUSTOMER_ID` と `AGORA_CUSTOMER_SECRET` も必要です。 [Implementation / setup](docs/DENTAL-IMPLEMENTATION.md)
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
+
+> **Conversational AI v3：** このブランチは `agora-agents` 3 を通じて Agora Conversational AI v3 API を使用します。以前の v2 Engine 版は [`v2` ブランチ](https://github.com/AgoraIO-Community/agora-dental-reminder-demo/tree/v2) に残しています。
 
 この文書のみ翻訳しています。画面は英語です。会話は英語です。
 

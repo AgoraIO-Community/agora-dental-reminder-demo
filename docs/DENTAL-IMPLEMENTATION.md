@@ -23,7 +23,7 @@ Concurrent tool and screen actions compare and replace the encrypted record atom
 
 ## Phone setup
 
-1. Configure Agora App ID and App Certificate in `.env.local` (the existing browser credentials also authenticate Platform Preview).
+1. Configure the Agora App ID and App Certificate in `.env.local`, plus the server-only Agora Console RESTful API `AGORA_CUSTOMER_ID` and `AGORA_CUSTOMER_SECRET`. With `agora-agents` 3, number import and campaign calls require HTTP Basic authentication; the App Certificate alone cannot authorize them, and Settings reports phone mode as incomplete until both are set.
 2. Attach an active phone number to a Twilio Elastic SIP Trunk. Configure its termination hostname, Agora's documented outbound IP ACL and matching TLS/security settings. A SIP Credential List is optional. Account SID/Auth Token are not SIP credentials and are not needed by this adapter. Twilio/Agora phone usage is not free.
 3. Set the `TWILIO_*` values in `env.local.example`, or open Settings and enter your own trunk details. UI settings are isolated to that browser by an HttpOnly cookie and remain in server memory; they are never stored in localStorage or returned as credentials. An optional trusted `AGORA_PLATFORM_NUMBER_ID` avoids importing an already registered number.
 4. Enter one E.164 number, or upload/paste CSV with a `phone` header and optional `name`. Review and confirm the exact recipients and start time. These supplied numbers are the campaign's approved list. Five is a demo cap, not an Agora platform limit. All calls are sequential; later recipients start after the chosen time.

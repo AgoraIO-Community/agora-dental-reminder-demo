@@ -2,6 +2,8 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
+> **Conversational AI v3:** this branch uses the Agora Conversational AI v3 API through `agora-agents` 3. The previous v2 Engine version stays on the [`v2` branch](https://github.com/AgoraIO-Community/agora-dental-reminder-demo/tree/v2).
+
 Hear a fictional Boston dental appointment reminder and discuss attendance, cancellation or rescheduling intentions without changing clinic records.
 
 **[Try the live demo →](https://agora-dental-reminder-demo.vercel.app/?utm_source=github&utm_medium=referral&utm_campaign=recipes_top10&utm_content=readme_live_demo_v1)**
@@ -19,7 +21,7 @@ Hear a fictional Boston dental appointment reminder and discuss attendance, canc
 
 ## Browser appointments and optional phone calls
 
-One long-running Node server without Redis can use a Twilio SIP trunk to call up to five approved recipients. With `AGENT_TOOL_SERVER_URL` set to a valid public HTTPS origin, browser and phone calls share one tool set: each call gets a random patient and existing booking, verifies date of birth before sharing details, records attendance, reschedules or cancels after an explicit read-back, briefs a front desk hand-off and records wrong-person or voicemail outcomes. Browser voice below remains available without telephony. On Vercel, browser appointments require `REDIS_URL` for encrypted shared state. This deployment is browser-only. Cal.com is not connected. See [setup, architecture and limitations](docs/DENTAL-IMPLEMENTATION.md).
+One long-running Node server without Redis can use a Twilio SIP trunk to call up to five approved recipients. Phone mode also needs the server-only Agora Console RESTful API `AGORA_CUSTOMER_ID` and `AGORA_CUSTOMER_SECRET`, because number import and campaigns use HTTP Basic authentication. With `AGENT_TOOL_SERVER_URL` set to a valid public HTTPS origin, browser and phone calls share one tool set: each call gets a random patient and existing booking, verifies date of birth before sharing details, records attendance, reschedules or cancels after an explicit read-back, briefs a front desk hand-off and records wrong-person or voicemail outcomes. Browser voice below remains available without telephony. On Vercel, browser appointments require `REDIS_URL` for encrypted shared state. This deployment is browser-only. Cal.com is not connected. See [setup, architecture and limitations](docs/DENTAL-IMPLEMENTATION.md).
 
 ## Preview
 

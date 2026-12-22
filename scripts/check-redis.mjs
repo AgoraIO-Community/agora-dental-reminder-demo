@@ -55,9 +55,10 @@ if (process.send) {
     const { POST: review } = require('../app/api/dental/visits/[id]/review/route.ts');
     let tools;
     globalThis.fetch = async (url, init) => {
-      assert.match(String(url), /\/join$/);
-      tools = JSON.parse(init.body).properties.llm.tools ?? [];
-      return Response.json({ agent_id: 'mock-agent', state: 'RUNNING' });
+      assert.match(String(url), /\/sessions\/ephemeral$/);
+      // v3 flattens function tools; rebuild the browser tool shape the callback helper reads.
+      tools = (JSON.parse(init.body).agent.pipeline.llm.tools ?? []).map(({ name, server }) => ({ function: { name }, server }));
+      return Response.json({ agent_session_id: 'mock-agent', status: 'running', create_ts: 1 }, { status: 201 });
     };
     const boot = cookie => bootstrap(request(path + 'bootstrap', cookie));
     const start = async cookie => {

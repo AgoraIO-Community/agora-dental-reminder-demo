@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { LlmTool } from 'agora-agents';
-import type { V3 } from 'agora-platform';
+import type { V3 } from 'agora-agents';
 import { ATTENDANCE, CALL_OUTCOMES, CLINIC, TIME_ZONE, TRANSFER_REASONS, canTransfer, type Calendar } from './calendar';
 import { getConversationContext } from '../prompt-context';
 
@@ -10,7 +10,7 @@ export const toolSecret = runtime.dentalToolSecret ??= randomBytes(32).toString(
 
 type Spec = { name: string; description: string; properties: Record<string, Record<string, unknown>> };
 
-/** One tool contract shared by browser (Engine REST tools) and phone (Platform saved agent) paths. */
+/** One tool contract shared by browser (v3 ephemeral session) and phone (v3 saved agent) paths. */
 export function toolSpecs(calendar: Calendar): Spec[] {
   // The agent schema survives slot changes. Availability is checked at proposal and confirmation.
   const slotIds = [...calendar.slots.keys()];
@@ -31,7 +31,7 @@ const schema = (properties: Spec['properties'], extra: Spec['properties'] = {}) 
   type: 'object' as const, properties: { ...extra, ...properties }, required: Object.keys({ ...extra, ...properties }), additionalProperties: false,
 });
 
-/** Browser (Engine v2): the visit capability travels in a header the model never sees. */
+/** Browser (v3 ephemeral session): the visit capability travels in a header the model never sees. */
 export function browserTools(origin: string, calendar: Calendar, capability: string, secret = toolSecret): LlmTool[] {
   return toolSpecs(calendar).map(spec => ({
     type: 'function',
@@ -45,7 +45,7 @@ export function browserTools(origin: string, calendar: Calendar, capability: str
 }
 
 /**
- * Phone (Platform v3): variables do not expand in tool headers, so the per-contact capability is a
+ * Phone (v3 saved agent): variables do not expand in tool headers, so the per-contact capability is a
  * model-visible variable the model copies into each call. It isolates fictional visits; it is not authentication.
  */
 export function phoneTools(origin: string, calendar: Calendar): V3.AgentRequest_FunctionTool[] {

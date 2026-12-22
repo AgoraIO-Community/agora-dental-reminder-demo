@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
-import { AgoraClient, Area, AgoraV3Error, V3Error, type V3 } from 'agora-platform';
+import { AgoraClient, AgoraV3Error, V3Error, type V3 } from 'agora-agents';
 import { RUNTIME_PROFILE } from '../runtime-profile';
 import { createCalendar, createVisit } from './calendar';
 import { dentalPrompt, phoneGreeting, phoneTools, toolOrigin } from './tools';
 import { configuration, validatePhone } from './config';
 import { BrowserSession, Campaign, Contact, DentalError, publish } from './state';
-export function platformClient() { return new AgoraClient({ area: Area.US, appId: process.env.NEXT_PUBLIC_AGORA_APP_ID!, appCertificate: process.env.NEXT_AGORA_APP_CERTIFICATE!, maxRetries: 0, timeoutInSeconds: 20 }); }
+// Numbers and campaigns are PSTN operations: agora-agents 3 sends them only with HTTP Basic
+// authentication (Agora Console RESTful API Customer ID and Customer Secret).
+export function platformClient() { return new AgoraClient({ appId: process.env.NEXT_PUBLIC_AGORA_APP_ID!, customerId: process.env.AGORA_CUSTOMER_ID!, customerSecret: process.env.AGORA_CUSTOMER_SECRET!, maxRetries: 0, timeoutInSeconds: 20 }); }
 export function parseCampaign(body: Record<string, unknown>, now = Date.now(), validateTime = true) {
     if (body.confirmed !== true)
         throw new DentalError('Review and confirm the exact recipients and call time.');
@@ -35,15 +37,15 @@ export function campaignPayload(c: Campaign, numberId: string): V3.CampaignCreat
     const start = c.scheduledAt ? Math.ceil(Date.parse(c.scheduledAt) / 60000) * 60000 : null;
     const frontDesk = process.env.DENTAL_FRONT_DESK_NUMBER?.trim();
     return { name: c.providerName, agent_id: c.config.agentId!, transport: { type: 'telephony', from: [numberId], call_policy: {
-                max_ring_duration_ms: 30000, max_call_duration_seconds: 300, max_silence_duration_ms: 30000,
-                // Keep talking on voicemail so the agent leaves a detail-free callback message, then ends.
-                voicemail: { mode: 'continue' },
-                end_call: { on_user_request: true, on_conversation_complete: true, on_ai_assistant: true, on_fax: true },
-                ...(frontDesk ? { transfer: { phone_number: frontDesk, description: 'Agora Harbor Dental front desk staff. Transfer after transferToFrontDesk saves a briefing, when the caller wants a person, cannot be verified, or has clinical, billing or insurance questions.' } } : {}),
+                max_ring_duration_ms: 30000, max_call_duration_ms: 300000, max_silence_duration_ms: 30000,
+                // Keep talking on voicemail (on_voicemail false) so the agent leaves a detail-free callback message,
+                // then ends through reportCallOutcome; also end when the caller asks or an automated assistant answers.
+                end_call: { on_user_request: true, on_ai_assistant: true, on_voicemail: false },
+                ...(frontDesk ? { transfer_enabled: true, transfer: [{ to: frontDesk, condition: 'Agora Harbor Dental front desk staff. Transfer after transferToFrontDesk saves a briefing, when the caller wants a person, cannot be verified, or has clinical, billing or insurance questions.' }] } : {}),
             } }, contacts: c.contacts.map(p => ({ phone: p.phone, values: { fixture_capability: p.capability!, patient_first_name: p.patientFirstName! } })), schedule: start ? { mode: 'scheduled', timezone: 'UTC', start: new Date(start).toISOString().slice(0, 16), end: new Date(start + c.contacts.length * 330000 + 60000).toISOString().slice(0, 16) } : { mode: 'immediate' }, lifecycle: { max_duration_ms: 300000 }, pacing: { max_concurrent: 1, max_calls_per_second: 1 } };
 }
-// Platform managed MiniMax uses hyphenated model IDs; the Engine profile keeps its underscore form.
-export const PLATFORM_TTS_MODEL = RUNTIME_PROFILE.synthesis.model.replace(/_/g, '-').replace(/-(\d)-(\d)-/, '-$1.$2-');
+// Browser and phone paths share the v3 managed MiniMax model ID (hyphenated, e.g. speech-2.6-turbo).
+export const PLATFORM_TTS_MODEL = RUNTIME_PROFILE.synthesis.model;
 /** Phone call settings: filler speech while tools run and a re-prompt after silence. */
 export function phoneAgent(c: Campaign, origin: string | undefined, calendar: ReturnType<typeof createCalendar>): V3.AgentCreateInput {
     const instructions = origin
@@ -51,14 +53,14 @@ export function phoneAgent(c: Campaign, origin: string | undefined, calendar: Re
         : 'You are Riley, an automated reminder assistant for fictional Agora Harbor Dental in Boston. No appointment service is connected: say you are calling with a general reminder to check upcoming appointments, give the front desk number (617) 555-0142, share no appointment details and do not claim anything was saved. Wrong person or voicemail: give only the clinic name and number, then end.';
     return { agent_name: c.providerName, instructions, greeting: { mode: 'text', text: phoneGreeting() },
         variables: { fixture_capability: { type: 'str', required: true }, patient_first_name: { type: 'str', required: true } },
-        filler_words: { enable: true, trigger: { mode: 'fixed_time', response_wait_ms: 1500 }, content: { mode: 'static', phrases: ['One moment while I check.', 'Let me look at the schedule.', 'Just a second.'], selection_rule: 'shuffle' } },
+        filler_words: { enabled: true, trigger: { mode: 'fixed_time', response_wait_ms: 1500 }, content: { mode: 'static', phrases: ['One moment while I check.', 'Let me look at the schedule.', 'Just a second.'], selection_rule: 'shuffle' } },
         pipeline: { mode: 'cascaded',
             silence_config: { enabled: true, timeout_ms: 8000, action: 'speak', content: 'Are you still there?' },
             asr: { vendor: 'deepgram', model: RUNTIME_PROFILE.recognition.model, language: RUNTIME_PROFILE.recognition.language, credential: { mode: 'managed' } },
             llm: { vendor: 'openai', model: RUNTIME_PROFILE.reasoning.model, credential: { mode: 'managed' }, params: { max_tokens: 256, temperature: 0.3 }, tools: origin ? phoneTools(origin, calendar) : undefined },
             tts: { vendor: 'minimax', credential: { mode: 'managed' }, params: { model: PLATFORM_TTS_MODEL, voice_setting: { voice_id: RUNTIME_PROFILE.synthesis.voice, speed: 1 } } } } };
 }
-function accept(c: Campaign, response: V3.CampaignResponse) { c.providerId = response.campaign_id; c.status = response.status; c.message = response.status === 'completed' ? 'Campaign processing completed; this does not prove every recipient answered.' : undefined; }
+function accept(c: Campaign, response: V3.CampaignResponse) { c.providerId = response.campaign_id; c.status = response.status ?? 'uncertain'; c.message = response.status === 'completed' ? 'Campaign processing completed; this does not prove every recipient answered.' : undefined; }
 export async function createCampaign(s: BrowserSession, body: Record<string, unknown>) {
     const prior = typeof body.requestId === 'string' ? s.campaigns.get(body.requestId) : undefined;
     const input = parseCampaign(body, Date.now(), !prior);
@@ -89,11 +91,13 @@ export async function createCampaign(s: BrowserSession, body: Record<string, unk
             contact.patientFirstName = visit.patient.first;
         }
         publish(s);
-        const saved = await client.v3.agents.create(phoneAgent(c, origin, calendar), { maxRetries: 0 });
+        const saved = await client.agents.create(phoneAgent(c, origin, calendar), { maxRetries: 0 });
         c.config.agentId = saved.agent_id;
         let numberId = c.config.numberId;
         if (!numberId) {
             const imported = await client.numbers.create({ number: c.config.number, description: `Dental demo ${s.id}`, sip_trunk: { hostname: c.config.hostname, transport: c.config.transport, port: c.config.port, auth: c.config.username ? { username: c.config.username, password: c.config.password! } : undefined } }, { maxRetries: 0 });
+            if (!imported.number_id)
+                throw new Error('The number import returned no number ID.');
             numberId = imported.number_id;
             c.config.numberId = numberId;
             s.importedNumberId = numberId;

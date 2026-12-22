@@ -62,17 +62,25 @@ async function main() {
     process.env.NEXT_PUBLIC_AGORA_APP_ID = 'a'.repeat(32);
     process.env.NEXT_AGORA_APP_CERTIFICATE = 'b'.repeat(32);
     one.config = {...config,username:'demo',password:'private-sip-test'};
+    // GA numbers and campaigns require HTTP Basic REST credentials; phone mode reports them as missing.
+    assert.equal(bootstrap(one).mode, 'incomplete', 'phone mode needs Agora Customer ID and Customer Secret');
+    assert.ok(bootstrap(one).configuration.missing.includes('Agora Customer ID and Customer Secret'));
+    process.env.AGORA_CUSTOMER_ID = 'customer-id-test';
+    process.env.AGORA_CUSTOMER_SECRET = 'customer-secret-test';
+    assert.equal(bootstrap(one).mode, 'phone');
     const calls: {
         url: string;
         body: Record<string, unknown>;
     }[] = [];
+    const authorizations: string[] = [];
     const originalFetch = globalThis.fetch;
     // The launcher and the browser agent must agree on the available mode.
     let toolCount = -1;
     globalThis.fetch = async (_input, init) => {
-        const properties = JSON.parse(String(init?.body)).properties;
-        toolCount = properties.llm.tools?.length ?? 0;
-        return Response.json({ agent_id: 'mock-browser', state: 'RUNNING' });
+        // v3 POST /sessions/ephemeral carries the pipeline under agent.pipeline.
+        const { agent } = JSON.parse(String(init?.body));
+        toolCount = agent.pipeline.llm.tools?.length ?? 0;
+        return Response.json({ agent_session_id: 'mock-browser', status: 'running', create_ts: 1 }, { status: 201 });
     };
     for (const origin of ['', '   ', 'http://localhost:3000', 'https://tools.example/path', 'bad url', 'https://tools.example']) {
         process.env.AGENT_TOOL_SERVER_URL = origin;
@@ -93,6 +101,7 @@ async function main() {
         const url = String(input);
         const body = JSON.parse(String(init?.body ?? '{}'));
         calls.push({ url, body });
+        authorizations.push(new Headers(init?.headers).get('authorization') ?? '');
         if (url.endsWith('/agents'))
             return Response.json({ agent_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', agent_name: body.agent_name, create_ts: now / 1000, update_ts: now / 1000 }, { status: 201 });
         if (url.endsWith('/numbers'))
@@ -103,16 +112,17 @@ async function main() {
     };
     try {
         const campaign = await createCampaign(one, input);
-        assert.equal(campaign.status, 'running');
+        assert.equal(campaign.status, 'running', campaign.message);
         assert.equal(calls.length, 3);
+        assert.ok(authorizations.slice(-3).every(value => value === 'Basic ' + Buffer.from('customer-id-test:customer-secret-test').toString('base64')), 'platform calls use HTTP Basic REST credentials');
         const agent = calls[0].body as { instructions: string; variables: Record<string, unknown>; greeting: { text: string } };
         assert.match(agent.greeting.text, /automated assistant/);
         assert.ok(agent.variables.patient_first_name && agent.variables.fixture_capability);
         assert.doesNotMatch(agent.instructions, /Cleaning and exam|Routine checkup|Filling follow-up|Whitening/, 'appointment details only come from tools after verification');
         const values = (calls[2].body.contacts as { values: Record<string, string> }[])[0].values;
         assert.equal(visitByCapability(values.fixture_capability).patient.first, values.patient_first_name);
-        assert.equal(((calls[2].body.transport as { call_policy: { voicemail: { mode: string } } }).call_policy.voicemail.mode), 'continue');
-        assert.equal(calls[2].url.includes('/conversational-ai/v1/projects/'), true);
+        assert.equal(((calls[2].body.transport as { call_policy: { end_call: { on_voicemail: boolean } } }).call_policy.end_call.on_voicemail), false, 'voicemail keeps the call open for the callback message');
+        assert.equal(calls[2].url.startsWith('https://agents.api.agora.io/v1/projects/'), true, 'GA v3 host without the preview prefix');
         assert.deepEqual((calls[2].body.transport as {
             from: string[];
         }).from, ['bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb']);
