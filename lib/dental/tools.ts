@@ -52,7 +52,13 @@ export function phoneTools(origin: string, calendar: Calendar): V3.AgentRequest_
   const capability = { capability: { type: 'string', description: 'Copy the private capability from your instructions. Never speak it.' } };
   return toolSpecs(calendar).map(spec => ({
     type: 'function', name: spec.name, description: spec.description, parameters: schema(spec.properties, capability),
-    execution: { mode: 'sync' }, server: { method: 'POST', url: `${origin}/api/dental/tools/${spec.name}`, headers: { Authorization: `Bearer ${toolSecret}` }, timeout_ms: 10000 },
+    execution: { mode: 'sync' },
+    server: {
+      method: 'POST', url: `${origin}/api/dental/tools/${spec.name}`, timeout_ms: 10000,
+      headers: { Authorization: `Bearer ${toolSecret}`, 'Content-Type': 'application/json' },
+      // The tool route reads body.capability and the tool arguments; declare them like browserTools.
+      body: Object.fromEntries(Object.keys({ ...capability, ...spec.properties }).map(key => [key, `{{args.${key}}}`])),
+    },
   }));
 }
 

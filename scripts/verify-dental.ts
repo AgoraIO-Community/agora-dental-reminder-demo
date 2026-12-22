@@ -53,6 +53,15 @@ async function main() {
     const tools = phoneTools('https://tools.example', calendar);
     assert.equal(tools.length, 9);
     assert.equal(tools[0].server.headers?.Authorization, `Bearer ${toolSecret}`);
+    // Phone tool calls must send the capability and every argument the tool route reads.
+    for (const tool of tools) {
+        const body = tool.server.body as Record<string, unknown> | undefined;
+        assert.equal(body?.capability, '{{args.capability}}', `${tool.name} must send body.capability`);
+        const args = Object.keys((tool.parameters as { properties: Record<string, unknown> }).properties);
+        assert.deepEqual(Object.keys(body ?? {}).sort(), args.sort(), `${tool.name} body must map every argument`);
+        for (const key of args) assert.equal(body?.[key], `{{args.${key}}}`);
+    }
+    assert.equal(tools.find(tool => tool.name === 'verifyPatientIdentity')?.server.body?.dateOfBirth, '{{args.dateOfBirth}}');
     assert.ok(tools.every(tool => /^[a-zA-Z][a-zA-Z0-9]{0,63}$/.test(tool.name)), 'Platform tool names are camelCase letters and digits');
     const browser = browserTools('https://tools.example', calendar, fixture.capability);
     assert.equal(browser[0].server.headers?.['X-Dental-Visit'], fixture.capability);
