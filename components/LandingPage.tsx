@@ -1,5 +1,7 @@
 'use client';
 
+import { dentalEndpoint } from '@/lib/dental/preview';
+
 import { useState, useRef, Suspense, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { FeedbackDrawer, PostCallFeedback } from './DemoFeedback';
@@ -113,6 +115,28 @@ export default function LandingPage() {
   const [endedByTimeout, setEndedByTimeout] = useState(false);
   const [sessionTimeRemaining, setSessionTimeRemaining] = useState(SESSION_LIMIT_MS / 1000);
   const stopInFlight = useRef(false);
+
+  // Closing an embedded preview can bypass the normal End button.
+  useEffect(() => {
+    const agentId = agoraData?.agentId;
+    if (!agentId) return;
+    const leave = () => {
+      if (stopInFlight.current) return;
+      const body = JSON.stringify({ agent_id: agentId });
+      if (!navigator.sendBeacon?.('/api/stop-conversation', body)) {
+        void fetch('/api/stop-conversation', { method: 'POST', body, keepalive: true }).catch(() => {});
+      }
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', restore);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pageshow', restore);
+    };
+  }, [agoraData?.agentId]);
   const [dentalVisitId, setDentalVisitId] = useState<string | undefined>();
   const { visit: dentalVisit, disconnected: calendarOffline } = useDentalVisit(
     showConversation || ended ? dentalVisitId : undefined, ended,
@@ -161,7 +185,7 @@ export default function LandingPage() {
       //    can subscribe immediately. Agent invite is non-fatal.
       const [agentData, rtm] = await Promise.all([
         // 2a. Start the AI agent
-        fetch('/api/invite-agent', {
+        fetch(dentalEndpoint('/api/invite-agent'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -281,6 +305,7 @@ export default function LandingPage() {
       if (agoraData?.agentId) {
         const response = await fetch('/api/stop-conversation', {
           method: 'POST',
+          keepalive: true,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ agent_id: agoraData.agentId }),
         });
@@ -400,7 +425,7 @@ export default function LandingPage() {
             <div className="demo-ended-actions">
               <Button variant="outline" onClick={handleStartConversation}>Start again</Button>
               <Button variant="ghost" onClick={() => setEnded(false)}>Back to reminders</Button>
-              <Button onClick={openBuild}>Build Now</Button>
+              <Button data-recipe-build="" onClick={openBuild}>Build Now</Button>
             </div>
             <PostCallFeedback />
           </section>

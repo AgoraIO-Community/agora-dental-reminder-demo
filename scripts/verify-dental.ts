@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { setBrowserCookie } from '../lib/dental/browser';
+import { calendarCookie } from '../lib/dental/state';
 import { bootstrap, parseConfig } from '../lib/dental/config';
 import { browserSession, COOKIE, DentalError, sameOrigin, view } from '../lib/dental/state';
 import { parseCampaign, campaignPayload, createCampaign, ownedCampaign } from '../lib/dental/campaigns';
@@ -11,6 +13,22 @@ import { POST as reviewOnScreen } from '../app/api/dental/visits/[id]/review/rou
 import { POST as inviteAgent } from '../app/api/invite-agent/route';
 async function main() {
     const now = Date.now(), id = '12345678-1234-1234-1234-123456789012';
+    const previous = process.env.REDIS_URL;
+    process.env.REDIS_URL = 'redis://localhost:6379';
+    try {
+      const preview = new NextRequest('https://demo.test/api/dental/bootstrap?embed=true', { headers: { 'sec-fetch-site': 'same-origin' } });
+      const response = new NextResponse();
+      setBrowserCookie(preview, response, id);
+      const cookie = response.headers.get('set-cookie')!;
+      for (const expected of ['__Host-dental-preview=', 'Secure', 'HttpOnly', 'SameSite=none', 'Partitioned'])
+        assert.ok(cookie.toLowerCase().includes(expected.toLowerCase()), expected);
+      for (const url of ['http://demo.test/?embed=true', 'https://demo.test/'])
+        assert.equal(calendarCookie(new NextRequest(url, { headers: { 'sec-fetch-site': 'same-origin' } })), COOKIE);
+      assert.equal(calendarCookie(new NextRequest(preview.url, { headers: { 'sec-fetch-site': 'cross-site' } })), COOKIE);
+    } finally {
+      if (previous === undefined) delete process.env.REDIS_URL;
+      else process.env.REDIS_URL = previous;
+    }
     const input = { requestId: id, contacts: [{ phone: '+14155550123' }], scheduledAt: null, confirmed: true };
     assert.equal(parseCampaign(input, now).contacts.length, 1);
     for (const change of [{ confirmed: false }, { contacts: [] }, { contacts: Array(6).fill({ phone: '+14155550123' }) }, { contacts: [{ phone: '+14155550123' }, { phone: '+14155550123' }] }, { contacts: [{ phone: '5551234' }] }, { scheduledAt: new Date(now + 300001).toISOString() }, { scheduledAt: new Date(now - 1).toISOString() }])

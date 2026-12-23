@@ -61,11 +61,13 @@ Then follow the installation and configuration steps below. The destination must
 
 ### Run Locally
 
-You need Node.js 24, pnpm 9.15.9, and an [Agora project](https://console.agora.io/) with Conversational AI enabled.
+From a parent directory, sign in with the Agora CLI and run `agora init my-app --recipe agora-dental-reminder-demo`, then `cd my-app`. Use `--project <project-id>` to select an existing project. Keep the generated `.env.local` and complete the configuration below.
+
+You need Node.js 24, pnpm 9.15.9, and an [Agora project](https://console.agora.io/) with Conversational AI and Signaling enabled.
 
 **1. Install and configure**
 
-Clone or download this repository, then open a terminal in its directory.
+If you skipped the CLI, clone this repository and open a terminal in its directory.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -78,6 +80,8 @@ fi
 The first local install records its start time in `.agora-demo-install-time`. pnpm writes it before dependency resolution. With `npm install`, the install script reads the npm process start time when available. Reinstalling preserves the original value.
 
 Create or select a project in [Agora Console](https://console.agora.io/). Open **Manage credentials** and copy its **App ID** and **Primary certificate** into `.env.local` ([instructions](https://docs.agora.io/en/introduction/console-setup)):
+
+For manual setup, create or select a project in [Agora Console](https://console.agora.io/). Open **Manage credentials** and copy its **App ID** and **Primary certificate** into `.env.local` ([instructions](https://docs.agora.io/en/introduction/console-setup)):
 
 ```dotenv
 NEXT_PUBLIC_AGORA_APP_ID=your_agora_app_id
@@ -176,3 +180,9 @@ Licensed under the [MIT License](LICENSE). Retain the [third-party notices](THIR
 - **[Recipes](https://recipes.agora.io/):** Explore more Agora demos and integrations.
 - **[Docs](https://docs.agora.io/en/ai):** Learn how to build and extend voice agents.
 - **[Console](https://console.agora.io/):** Create projects and manage credentials and usage.
+
+## Browser preview
+
+For the shared browser deployment, add `?embed=true` to the iframe URL. HTTPS same-origin API requests use a separate HTTP-only, Secure, partitioned calendar cookie in this mode. Standalone sessions and dedicated phone deployments keep strict cookies. If the browser blocks embedded storage or calendar updates fail, open the demo in a new tab. Keep settings and outbound calls on a trusted host.
+
+Use HTTPS and delegate microphone access with `allow="microphone"`. Start only after a user gesture and end the reminder before closing the preview. Navigation also requests a best-effort agent stop.
