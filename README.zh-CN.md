@@ -2,9 +2,11 @@
 
 ## 浏览器预约与可选电话外呼
 
-浏览器日历模式会为每通电话生成虚构患者和预约。按页面提示核验虚构出生日期后，可以记录到诊意向、查询空位，并在复述确认后改期或取消。Vercel 通过 Redis 跨实例共享预约。电话外呼需要未配置 Redis 的常驻单实例服务和自备的 Twilio SIP 中继，每批最多五个获准测试的号码。 [Implementation / setup](docs/DENTAL-IMPLEMENTATION.md)
+浏览器日历模式会为每通电话生成虚构患者和预约。按页面提示核验虚构出生日期后，可以记录到诊意向、查询空位，并在复述确认后改期或取消。Vercel 通过 Redis 跨实例共享预约。电话外呼需要未配置 Redis 的常驻单实例服务和自备的 Twilio SIP 中继，每批最多五个获准测试的号码。电话模式还需要仅限服务端使用的 Agora 控制台 RESTful API 凭证 `AGORA_CUSTOMER_ID` 和 `AGORA_CUSTOMER_SECRET`，因为号码导入和外呼活动使用 HTTP Basic 认证。 [Implementation / setup](docs/DENTAL-IMPLEMENTATION.md)
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
+
+> **Conversational AI v3：** 此分支通过 `agora-agents` 3 使用 Agora Conversational AI v3 API。之前的 v2 Engine 版本保留在 [`v2` 分支](https://github.com/AgoraIO-Community/agora-dental-reminder-demo/tree/v2)。
 
 本文仅翻译文档；应用界面使用英语。语音对话使用英语。
 
