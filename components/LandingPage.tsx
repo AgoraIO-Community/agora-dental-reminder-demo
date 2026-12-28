@@ -1,6 +1,5 @@
 'use client';
 
-import { observeRecipePreview } from '@/lib/recipe-embed';
 import { dentalEndpoint } from '@/lib/dental/preview';
 
 import { useState, useRef, Suspense, useEffect, useCallback } from 'react';
@@ -380,7 +379,7 @@ export default function LandingPage() {
   }, [showConversation, agoraData, handleEndConversation]);
 
   return (
-    <div ref={showConversation ? undefined : observeRecipePreview} className="demo-shell">
+    <div className="demo-shell">
       <Dialog>
         <ScenarioIdentity
           scenario={scenario}

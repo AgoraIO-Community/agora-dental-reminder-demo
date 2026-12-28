@@ -5,7 +5,6 @@ import { dentalEndpoint } from '@/lib/dental/preview';
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, CalendarCheck, CalendarClock, CalendarX, Loader2, Mic, Phone, Settings2, ShieldCheck } from 'lucide-react';
 import { Button } from './ui/button';
-import { observeRecipeDialog } from '@/lib/recipe-embed';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { UseCaseRequestLink } from './DemoFeedback';
 import type { ScenarioPresentation } from '@/lib/presentation';
@@ -218,7 +217,7 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
       <p><ShieldCheck size={16} aria-hidden="true" />{tools ? 'Demo appointments only. No clinic records change.' : 'Conversation only. No changes are saved.'}</p>
     </footer>
     <UseCaseRequestLink onOpen={onRequestUseCase} />
-    <Dialog open={settingsOpen} onOpenChange={open => { if (saving) return; setSettingsOpen(open); if (!open) { setSettings(emptySettings); setSettingsError(''); } }}><DialogContent ref={observeRecipeDialog} className="dental-settings"><DialogHeader><DialogTitle>Phone service settings</DialogTitle><DialogDescription>Bring your Twilio SIP trunk. These settings stay on the server for this browser session and expire when it restarts. No credentials are saved in browser storage.</DialogDescription></DialogHeader>
+    <Dialog open={settingsOpen} onOpenChange={open => { if (saving) return; setSettingsOpen(open); if (!open) { setSettings(emptySettings); setSettingsError(''); } }}><DialogContent className="dental-settings"><DialogHeader><DialogTitle>Phone service settings</DialogTitle><DialogDescription>Bring your Twilio SIP trunk. These settings stay on the server for this browser session and expire when it restarts. No credentials are saved in browser storage.</DialogDescription></DialogHeader>
       <form className="dental-form" onSubmit={event => { event.preventDefault(); void saveSettings(); }}>
         <label className="dental-field"><span>Caller phone number</span><input required className="dental-input" type="tel" value={settings.number} placeholder="+14155550100" onChange={event => setSettings({ ...settings, number: event.target.value })} /></label>
         <label className="dental-field"><span>Twilio SIP termination hostname</span><input required className="dental-input" value={settings.hostname} placeholder="your-trunk.pstn.twilio.com" onChange={event => setSettings({ ...settings, hostname: event.target.value })} /></label>
