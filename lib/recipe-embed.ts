@@ -29,3 +29,19 @@ export function observeRecipePreview(shell: HTMLDivElement | null) {
     sendHeight(null);
   };
 }
+
+// The modal is centered in the whole iframe. Let the parent reveal it in the
+// visible part of the page, then return to the trigger when it closes.
+export function observeRecipeDialog(dialog: HTMLDivElement | null) {
+  if (!dialog || !document.querySelector('[data-recipe-fit]') || !document.referrer) return;
+  const host = new URL(document.referrer).origin;
+  const report = (height: number | null) => {
+    window.parent.postMessage({ type: 'agora:recipe-dialog', height }, host);
+  };
+  const observer = new ResizeObserver(() => report(dialog.offsetHeight));
+  observer.observe(dialog);
+  return () => {
+    observer.disconnect();
+    report(null);
+  };
+}
