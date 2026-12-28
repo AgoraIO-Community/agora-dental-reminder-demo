@@ -919,9 +919,16 @@ button:disabled {
 .demo-session-ended { margin-bottom: 32px; }
 @media (max-width: 800px) { .demo-business { padding: 0 20px 32px; } }
 
+html[data-recipe-embed] .demo-use-case-request,
 html[data-recipe-embed] [data-recipe-build],
 html[data-recipe-embed] .demo-shell .demo-header,
 html[data-recipe-embed] .demo-shell .hm-header,
 html[data-recipe-embed] .app-shell .app-header {
   display: none;
+}
+
+/* Let the recipe host measure content even when the previous frame was taller. */
+html[data-recipe-embed] .demo-shell[data-recipe-fit],
+html[data-recipe-embed] .demo-shell[data-recipe-fit] .demo-workspace-ready {
+  min-height: 0;
 }
