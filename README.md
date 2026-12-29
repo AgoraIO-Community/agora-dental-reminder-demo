@@ -33,7 +33,7 @@ One long-running Node server without Redis can use a Twilio SIP trunk to call up
 - Discuss attendance or a cancellation/rescheduling preference.
 - Review arrival guidance and ask administrative questions.
 - Confirm a change after the read-back when the demo calendar is enabled. Basic mode gives a verbal recap.
-- **Feedback:** after a call, tell us how it went and what you want to build. If the demo is not your use case, choose **Don't see your use case?** under the start button. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
+- **Feedback:** after a call, tell us how it went and what you want to build. When you open the demo directly, you can also choose **Don't see your use case?** under the start button. The embedded preview hides that link. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
 
