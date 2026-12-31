@@ -58,6 +58,7 @@ export type Visit = {
   identity: { verified: boolean; attempts: number; locked: boolean };
   attendance: 'unknown' | (typeof ATTENDANCE)[number];
   offered: SlotId[];
+  bookingIntent?: 'clarify' | 'additional' | 'replace' | 'authorized';
   review?: Review;
   lastDecision?: { reviewId: string; result: string };
   handoff?: { reason: string; summary: string; at: number };
@@ -187,6 +188,72 @@ function isDate(value: unknown): value is string { return typeof value === 'stri
 
 const cancellationInstruction = 'Confirm the cancellation in the demo calendar. Never offer to move a cancelled visit. Only if asked for another time, explain that a new booking requires the front desk.';
 
+function clearChoice(visit: Visit) {
+  visit.bookingIntent = undefined;
+  visit.review = undefined;
+  visit.offered = [];
+}
+
+function bookingGuidance(visit: Visit) {
+  if (visit.bookingIntent === 'additional') return {
+    status: 'additional_unsupported', frontDesk: CLINIC.frontDesk,
+    instruction: 'Keep the original appointment. This demo cannot add a separate visit. Ask the caller to contact the front desk. Do not look for openings or prepare a change.',
+  };
+  if (visit.bookingIntent === 'replace') return {
+    status: 'replacement_choice_required',
+    instruction: visit.channel === 'browser'
+      ? 'Ask the caller to select Move this visit on the appointment desk before looking for openings.'
+      : 'A move needs approval on the demo appointment desk. If that is unavailable, refer the caller to the front desk.',
+  };
+  return {
+    status: 'clarification_required',
+    instruction: 'Ask whether they want to keep this appointment and add a separate visit, or move this appointment instead. A generic yes does not select either option.',
+  };
+}
+
+// Model-provided wording can withdraw an old review or request clarification, never grant a move.
+function clarifyBooking(visit: Visit, request: unknown) {
+  const text = typeof request === 'string' ? request.slice(0, 240).toLowerCase() : '';
+  const extra = /\b(second|additional|extra|separate|another|new|one more)\b/.test(text);
+  const keep = /\b(keep|both|also|too|as well|in addition|don['’]t (?:move|change|reschedule))\b/.test(text);
+  const move = /\b(reschedule|move|replace|change)\b/.test(text);
+  clearChoice(visit);
+  const separate = /\b(second|additional|extra|separate|one more|add|new (?:appointment|visit|booking))\b/.test(text);
+  if ((extra && keep) || (separate && !move)) {
+    visit.bookingIntent = 'additional';
+    changed(visit, 'clarifyBooking', 'Separate bookings require the front desk');
+  } else if (move && !keep && !/\b(not|don['’]t|never)\b/.test(text)) {
+    visit.bookingIntent = 'replace';
+    changed(visit, 'clarifyBooking', 'Waiting for permission to move this visit');
+  } else {
+    visit.bookingIntent = 'clarify';
+    changed(visit, 'clarifyBooking', 'Asked whether to keep or move this visit');
+  }
+  return bookingGuidance(visit);
+}
+
+export function chooseBookingFromScreen(visit: Visit, revision: unknown, choice: unknown) {
+  if (visit.outcome || requireVerified(visit) || visit.appointment.status === 'cancelled' ||
+      revision !== visit.revision || !visit.bookingIntent || visit.review)
+    throw new DentalError('Check the current appointment before choosing a change.', 409);
+  if (choice === 'keep') {
+    clearChoice(visit);
+    changed(visit, 'screenKeep', 'Kept the current appointment');
+    return { status: 'kept_original' };
+  }
+  if (visit.bookingIntent !== 'clarify' && visit.bookingIntent !== 'replace')
+    throw new DentalError('Ask about moving the current appointment first.', 409);
+  if (choice === 'additional') {
+    visit.bookingIntent = 'additional';
+    changed(visit, 'screenAdditional', 'Separate bookings require the front desk');
+    return bookingGuidance(visit);
+  }
+  if (choice !== 'replace') throw new DentalError('Choose whether to move this visit or keep it.');
+  visit.bookingIntent = 'authorized';
+  changed(visit, 'screenReplace', 'Allowed a replacement proposal for the current visit');
+  return { status: 'replacement_authorized' };
+}
+
 function decide(visit: Visit, reviewId: unknown, decision: unknown, source: 'voice' | 'screen') {
   if (!visit.review || visit.review.id !== reviewId) {
     const last = visit.lastDecision;
@@ -197,11 +264,18 @@ function decide(visit: Visit, reviewId: unknown, decision: unknown, source: 'voi
     throw new DentalError('There is no pending change with that review ID. Prepare the change again.', 409);
   }
   const review = visit.review;
+  if (review.kind === 'reschedule' && (decision === 'confirm' || decision === 'unclear')) {
+    if (visit.bookingIntent !== 'authorized' || !review.slotId || !visit.offered.includes(review.slotId))
+      throw new DentalError('Choose whether to move the current appointment again.', 409);
+    if (source !== 'screen') return {
+      status: 'screen_confirmation_required',
+      instruction: 'The appointment is unchanged. Only Confirm new time on the appointment desk can approve this move. For a correction, clarify the booking again.',
+    };
+  }
   if (decision === 'unclear') return { status: 'still_pending', readBack: review.readBack, instruction: 'Ask the caller once more for a clear yes or no.' };
   if (decision === 'decline' || decision === 'change') {
-    visit.review = undefined;
+    clearChoice(visit);
     visit.lastDecision = { reviewId: review.id, result: decision };
-    visit.offered = [];
     changed(visit, 'respondToReview', `Caller ${decision === 'decline' ? 'declined' : 'wanted a different change than'}: ${review.readBack}`);
     return {
       status: decision === 'decline' ? 'kept_original' : 'needs_new_choice',
@@ -218,9 +292,9 @@ function decide(visit: Visit, reviewId: unknown, decision: unknown, source: 'voi
   if (review.kind === 'reschedule') {
     const target = calendar.slots.get(review.slotId!);
     if (!target || target.holder !== 'open') {
-      visit.review = undefined;
+      clearChoice(visit);
       changed(visit, 'respondToReview', `${spokenSlot(calendar, review.slotId!)} was taken before confirmation`);
-      return { status: 'slot_taken', instruction: 'That opening was just taken. Apologize and offer to find other openings.' };
+      return { status: 'slot_taken', instruction: 'That opening was just taken. Ask whether to start a fresh move request.' };
     }
     current.holder = 'open';
     target.holder = visit.id;
@@ -232,8 +306,7 @@ function decide(visit: Visit, reviewId: unknown, decision: unknown, source: 'voi
     visit.appointment.status = 'cancelled';
     visit.attendance = 'not_attending';
   }
-  visit.review = undefined;
-  visit.offered = [];
+  clearChoice(visit);
   visit.lastDecision = { reviewId: review.id, result: 'confirmed' };
   changed(visit, source === 'screen' ? 'screenConfirm' : 'respondToReview', review.kind === 'reschedule' ? `Moved to ${spokenSlot(calendar, visit.appointment.slotId)}` : 'Appointment cancelled');
   return { status: 'confirmed', appointment: appointmentView(visit), instruction: review.kind === 'cancel' ? cancellationInstruction : 'Tell the caller the change is saved in this demo calendar. No real clinic record changed.' };
@@ -246,8 +319,7 @@ export function confirmFromScreen(visit: Visit, reviewId: unknown, decision: unk
 
 function finishVisit(visit: Visit, outcome: NonNullable<Visit['outcome']>, source: string) {
   visit.outcome = outcome;
-  visit.review = undefined;
-  visit.offered = [];
+  clearChoice(visit);
   changed(visit, source, `Outcome: ${outcome.replace(/_/g, ' ')}`);
 }
 
@@ -284,7 +356,7 @@ export function executeTool(name: string, visit: Visit, body: Record<string, unk
       if (blocked) return blocked;
       return {
         status: 'ok', patientFirstName: visit.patient.first, appointment: appointmentView(visit),
-        attendance: visit.attendance, pendingChange: visit.review?.readBack,
+        attendance: visit.attendance, bookingIntent: visit.bookingIntent, pendingChange: visit.review?.readBack,
         instruction: visit.appointment.status === 'cancelled' ? cancellationInstruction : undefined,
       };
     }
@@ -293,40 +365,55 @@ export function executeTool(name: string, visit: Visit, body: Record<string, unk
       if (blocked) return blocked;
       if (!ATTENDANCE.includes(body.attendance as never)) throw new DentalError('attendance must be attending, not_attending or undecided.');
       if (visit.appointment.status === 'cancelled') return { status: 'cancelled', instruction: 'The appointment is cancelled. Offer the front desk for a new booking.' };
+      clearChoice(visit);
       visit.attendance = body.attendance as Visit['attendance'];
       if (visit.attendance === 'attending' && visit.appointment.status === 'unconfirmed') visit.appointment.status = 'confirmed';
       changed(visit, name, `Attendance: ${visit.attendance.replace('_', ' ')}`);
       return { status: 'recorded', appointment: appointmentView(visit), instruction: visit.attendance === 'not_attending' ? 'Offer to reschedule or cancel.' : 'Acknowledge briefly.' };
     }
+    case 'clarifyBooking':
+    case 'prepareReschedule':
     case 'findOpenings': {
       const blocked = requireVerified(visit);
       if (blocked) return blocked;
       if (visit.appointment.status === 'cancelled') return { status: 'already_cancelled', instruction: cancellationInstruction };
+      if (name === 'clarifyBooking' || !visit.bookingIntent) return clarifyBooking(visit, body.request);
+      if (visit.bookingIntent !== 'authorized') return bookingGuidance(visit);
+      if (name === 'prepareReschedule') {
+        const slotId = String(body.slotId ?? '');
+        const open = calendar.slots.get(slotId)?.holder === 'open';
+        if (!open || !visit.offered.includes(slotId)) {
+          // Even a failed correction supersedes a previous proposal.
+          if (visit.review) {
+            clearChoice(visit);
+            changed(visit, name, 'Discarded the previous proposal after a different time was requested');
+          }
+          return {
+            status: open ? 'slot_not_offered' : 'slot_unavailable',
+            instruction: visit.bookingIntent ? 'Choose an available time from findOpenings.' : 'The previous proposal is closed. Clarify the move again.',
+          };
+        }
+        const readBack = `Move your ${VISIT_TYPES[visit.appointment.visitType].toLowerCase()} with ${visit.appointment.dentist} from ${spokenSlot(calendar, visit.appointment.slotId)} to ${spokenSlot(calendar, slotId)} Eastern? Confirm the new time on the appointment desk.`;
+        visit.review = { id: randomUUID(), kind: 'reschedule', slotId, readBack };
+        changed(visit, name, `Proposed ${spokenSlot(calendar, slotId)}`);
+        return { status: 'confirmation_required', reviewId: visit.review.id, readBack, instruction: 'Read readBack, then wait for screen confirmation. Never treat a spoken yes as approval.' };
+      }
       const date = body.date === 'any' || body.date === undefined ? undefined : body.date;
       if (date !== undefined && !isDate(date)) throw new DentalError('date must be any or YYYY-MM-DD.');
       const period = body.period === 'morning' || body.period === 'afternoon' ? body.period : 'any';
       const matches = openSlotIds(calendar).filter(id => (!date || id.startsWith(date as string)) && (period === 'any' || (period === 'morning' ? Number(id.slice(11)) < 12 : Number(id.slice(11)) >= 12)));
+      visit.review = undefined;
       visit.offered = matches.slice(0, 4);
       changed(visit, name, visit.offered.length ? `Offered ${visit.offered.length} opening${visit.offered.length > 1 ? 's' : ''}` : 'No openings matched');
       return visit.offered.length
         ? { status: 'ok', openings: visit.offered.map(slotId => ({ slotId, spoken: spokenSlot(calendar, slotId) })), instruction: 'Offer at most two or three of these. Never say the slot ID.' }
         : { status: 'none', firstAvailableDates: [...new Set(openSlotIds(calendar).map(id => id.slice(0, 10)))].slice(0, 3), instruction: 'Say nothing matched and suggest one of these dates.' };
     }
-    case 'prepareReschedule': {
-      const blocked = requireVerified(visit);
-      if (blocked) return blocked;
-      if (visit.appointment.status === 'cancelled') return { status: 'already_cancelled', instruction: cancellationInstruction };
-      const slotId = String(body.slotId ?? '');
-      if (calendar.slots.get(slotId)?.holder !== 'open') return { status: 'slot_unavailable', instruction: 'That time is not open. Use findOpenings and offer real openings.' };
-      const readBack = `To confirm, you'd like to move your ${VISIT_TYPES[visit.appointment.visitType].toLowerCase()} with ${visit.appointment.dentist} from ${spokenSlot(calendar, visit.appointment.slotId)} to ${spokenSlot(calendar, slotId)}. Shall I make that change?`;
-      visit.review = { id: randomBytes(4).toString('hex'), kind: 'reschedule', slotId, readBack };
-      changed(visit, name, `Proposed ${spokenSlot(calendar, slotId)}`);
-      return { status: 'confirmation_required', reviewId: visit.review.id, readBack, instruction: 'Read readBack word for word, then wait. Call respondToReview with the caller answer.' };
-    }
     case 'prepareCancellation': {
       const blocked = requireVerified(visit);
       if (blocked) return blocked;
       if (visit.appointment.status === 'cancelled') return { status: 'already_cancelled', instruction: cancellationInstruction };
+      clearChoice(visit);
       const readBack = `To confirm, you'd like to cancel your ${VISIT_TYPES[visit.appointment.visitType].toLowerCase()} on ${spokenSlot(calendar, visit.appointment.slotId)}. Shall I cancel it?`;
       visit.review = { id: randomBytes(4).toString('hex'), kind: 'cancel', readBack };
       changed(visit, name, 'Proposed cancellation');
@@ -341,6 +428,7 @@ export function executeTool(name: string, visit: Visit, body: Record<string, unk
       const reason = TRANSFER_REASONS.includes(body.reason as never) ? String(body.reason) : 'other';
       const summary = typeof body.summary === 'string' ? body.summary.trim().slice(0, 400) : '';
       if (!summary) throw new DentalError('Include a one or two sentence briefing for the front desk.');
+      clearChoice(visit);
       visit.handoff = { reason, summary, at: Date.now() };
       changed(visit, name, `Front desk summary saved: ${summary}`);
       const liveTransfer = canTransfer(visit.channel);
@@ -369,7 +457,7 @@ export function visitView(visit: Visit) {
     id: visit.id, channel: visit.channel, phone: visit.phone && maskPhone(visit.phone), revision: visit.revision,
     patient: { name: `${visit.patient.first} ${visit.patient.last}`, dateOfBirth: visit.patient.dateOfBirth },
     appointment: { ...appointmentView(visit), slotId: visit.appointment.slotId, originalSlotId: visit.appointment.originalSlotId, original: spokenSlot(calendar, visit.appointment.originalSlotId) },
-    identity: visit.identity, attendance: visit.attendance, outcome: visit.outcome, handoff: visit.handoff,
+    bookingIntent: visit.bookingIntent, identity: visit.identity, attendance: visit.attendance, outcome: visit.outcome, handoff: visit.handoff,
     review: visit.review ? { id: visit.review.id, kind: visit.review.kind, slotId: visit.review.slotId, readBack: visit.review.readBack } : null,
     days: calendar.days.map(date => ({ date, slots: HOURS.map(hour => {
       const id = `${date}T${String(hour).padStart(2, '0')}`;

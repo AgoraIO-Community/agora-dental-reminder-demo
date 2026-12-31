@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { confirmFromScreen, createCalendar, createVisit, executeTool, openSlotIds, visitView, type Visit } from '../lib/dental/calendar';
+import { chooseBookingFromScreen, visitsOwnedBy, confirmFromScreen, createCalendar, createVisit, executeTool, openSlotIds, visitView, type Visit } from '../lib/dental/calendar';
 import { DentalError } from '../lib/dental/state';
 import { toolSpecs } from '../lib/dental/tools';
 
@@ -23,6 +23,88 @@ const leaks = (visit: Visit, result: unknown) => {
   return text.includes(visit.appointment.dentist) || text.includes(visit.appointment.slotId.slice(0, 10));
 };
 
+function checkBookingScope() {
+  const owner = 'booking-scope';
+  const visit = createVisit(createCalendar(), owner, 'browser');
+  const original = structuredClone(visit.appointment);
+  const held = () => [...visit.calendar.slots].filter(([, slot]) => slot.holder === visit.id).map(([id]) => id);
+  const unchanged = () => {
+    assert.equal(visitsOwnedBy(owner).length, 1);
+    assert.equal(visitsOwnedBy(owner)[0].id, visit.id);
+    assert.deepEqual(visit.appointment, original);
+    assert.deepEqual(held(), [original.slotId]);
+    assert.equal(visit.attendance, 'unknown');
+    assert.equal(visitView(visit).review, null);
+    assert.deepEqual(visit.offered, []);
+  };
+  const request = (text: string) => executeTool('clarifyBooking', visit, { request: text });
+  const slotId = openSlotIds(visit.calendar)[0];
+  assert.equal(request('I want to make another appointment').status, 'verification_required');
+  executeTool('verifyPatientIdentity', visit, dob(visit));
+  assert.equal(request('I want to make another appointment').status, 'clarification_required');
+  assert.equal(executeTool('findOpenings', visit, { authorized: true }).status, 'clarification_required');
+  assert.equal(request('Yes').status, 'clarification_required');
+  const extra = request('Keep this appointment and book another one.');
+  assert.equal(extra.status, 'additional_unsupported');
+  assert.match(String(extra.instruction), /front desk/i);
+  assert.equal(executeTool('findOpenings', visit, {}).status, 'additional_unsupported');
+  assert.equal(executeTool('prepareReschedule', visit, { slotId, authorized: true }).status, 'additional_unsupported');
+  assert.throws(() => executeTool('respondToReview', visit, { reviewId: 'old', decision: 'confirm' }), DentalError);
+  unchanged();
+  assert.deepEqual(visit.events.map(e => e.tool), ['verifyPatientIdentity', 'clarifyBooking', 'clarifyBooking', 'clarifyBooking']);
+  assert.doesNotMatch(JSON.stringify(visit.events), /I want to make another/);
+  assert.equal(request('Actually, move my existing appointment.').status, 'replacement_choice_required');
+  assert.throws(() => chooseBookingFromScreen(visit, visit.revision, 'yes'), DentalError);
+  assert.equal(executeTool('prepareReschedule', visit, { slotId }).status, 'replacement_choice_required');
+  unchanged();
+
+  const propose = () => {
+    const revision = visit.revision;
+    assert.equal(chooseBookingFromScreen(visit, revision, 'replace').status, 'replacement_authorized');
+    assert.throws(() => chooseBookingFromScreen(visit, revision, 'replace'), DentalError);
+    assert.equal(executeTool('prepareReschedule', visit, { slotId }).status, 'slot_not_offered');
+    executeTool('findOpenings', visit, {});
+    const review = executeTool('prepareReschedule', visit, { slotId });
+    assert.equal(review.status, 'confirmation_required');
+    return review.reviewId;
+  };
+  const stale = propose();
+  assert.equal(executeTool('respondToReview', visit, { reviewId: stale, decision: 'confirm', source: 'screen' }).status, 'screen_confirmation_required');
+  assert.deepEqual(held(), [original.slotId]);
+  assert.equal(request('No, keep this one. I need a second appointment.').status, 'additional_unsupported');
+  assert.throws(() => confirmFromScreen(visit, stale, 'confirm'), DentalError);
+  assert.throws(() => executeTool('respondToReview', visit, { reviewId: stale, decision: 'confirm' }), DentalError);
+  unchanged();
+  request('Reschedule this visit instead.');
+  const priorTarget = propose();
+  const unavailable = [...visit.calendar.slots.entries()].find(([, slot]) => slot.holder === 'other')![0];
+  assert.equal(executeTool('prepareReschedule', visit, { slotId: unavailable }).status, 'slot_unavailable');
+  assert.throws(() => confirmFromScreen(visit, priorTarget, 'confirm'), DentalError);
+  unchanged();
+  request('Move my current visit.');
+  const current = propose();
+  assert.notEqual(stale, current);
+  assert.throws(() => confirmFromScreen(visit, stale, 'confirm'), DentalError);
+  assert.deepEqual(held(), [original.slotId]);
+  assert.equal(confirmFromScreen(visit, current, 'confirm').status, 'confirmed');
+  assert.equal(confirmFromScreen(visit, current, 'confirm').status, 'already_decided');
+  assert.deepEqual(held(), [slotId]);
+  assert.equal(visit.calendar.slots.get(original.slotId)?.holder, 'open');
+  assert.equal(visit.appointment.originalSlotId, original.slotId);
+  assert.equal(visit.appointment.status, 'rescheduled');
+  assert.equal(visitsOwnedBy(owner).length, 1);
+  assert.equal(visitsOwnedBy(owner)[0].id, visit.id);
+  assert.deepEqual(visit.events.slice(-4).map(e => e.tool), ['screenReplace', 'findOpenings', 'prepareReschedule', 'screenConfirm']);
+}
+
+checkBookingScope();
+
+function authorizeMove(visit: Visit) {
+  assert.equal(executeTool('clarifyBooking', visit, { request: 'Move my current appointment.' }).status, 'replacement_choice_required');
+  assert.equal(chooseBookingFromScreen(visit, visit.revision, 'replace').status, 'replacement_authorized');
+  assert.equal(executeTool('findOpenings', visit, { date: 'any', period: 'any' }).status, 'ok');
+}
+
 for (let round = 0; round < 25; round++) {
   // Confirms attendance after verification.
   const confirmed = createVisit(createCalendar(), 'scenario-owner', 'browser');
@@ -37,19 +119,21 @@ for (let round = 0; round < 25; round++) {
   // Reschedules into an offered opening; the old slot is released and the new one is taken.
   const moving = createVisit(createCalendar(), 'scenario-owner', 'browser');
   const before = moving.appointment.slotId;
-  let target = '';
   run('reschedule', [
     ['verifyPatientIdentity', dob(moving), 'verified'],
     ['recordAttendance', { attendance: 'not_attending' }, 'recorded'],
-    ['findOpenings', { date: 'any', period: 'any' }, result => { target = (result.openings as { slotId: string }[])[0].slotId; }],
   ], moving);
+  authorizeMove(moving);
+  const target = moving.offered[0];
   const prepared = executeTool('prepareReschedule', moving, { slotId: target });
   assert.equal(prepared.status, 'confirmation_required');
-  assert.match(String(prepared.readBack), /Shall I make that change\?/);
+  assert.match(String(prepared.readBack), /Confirm the new time on the appointment desk/);
   const reviewId = String(prepared.reviewId);
   assert.equal(moving.appointment.slotId, before, 'preparing does not change anything');
-  assert.equal(executeTool('respondToReview', moving, { reviewId, decision: 'unclear' }).status, 'still_pending');
-  assert.equal(executeTool('respondToReview', moving, { reviewId, decision: 'confirm' }).status, 'confirmed');
+  assert.equal(executeTool('respondToReview', moving, { reviewId, decision: 'unclear' }).status, 'screen_confirmation_required');
+  assert.equal(executeTool('respondToReview', moving, { reviewId, decision: 'confirm' }).status, 'screen_confirmation_required');
+  assert.equal(moving.appointment.slotId, before);
+  assert.equal(confirmFromScreen(moving, reviewId, 'confirm').status, 'confirmed');
   assert.equal(moving.appointment.slotId, target);
   assert.equal(moving.calendar.slots.get(before)!.holder, 'open');
   assert.ok(visitView(moving).days.every(day => day.slots.every(slot => slot.state !== 'offered')), 'confirmed changes clear offered openings');
@@ -104,17 +188,20 @@ for (let round = 0; round < 25; round++) {
   const slot = openSlotIds(shared)[0];
   const choices = toolSpecs(shared).find(tool => tool.name === 'prepareReschedule')!.properties.slotId.enum as string[];
   for (const visit of [first, second]) executeTool('verifyPatientIdentity', visit, dob(visit));
+  authorizeMove(first);
+  authorizeMove(second);
   const a = executeTool('prepareReschedule', first, { slotId: slot });
   const b = executeTool('prepareReschedule', second, { slotId: slot });
-  assert.equal(executeTool('respondToReview', first, { reviewId: a.reviewId, decision: 'confirm' }).status, 'confirmed');
+  assert.equal(confirmFromScreen(first, a.reviewId, 'confirm').status, 'confirmed');
   assert.ok(choices.includes(first.appointment.originalSlotId), 'the next contact can select the newly released slot');
-  assert.equal(executeTool('respondToReview', second, { reviewId: b.reviewId, decision: 'confirm' }).status, 'slot_taken');
+  assert.equal(confirmFromScreen(second, b.reviewId, 'confirm').status, 'slot_taken');
 
   // A cancelled visit no longer owns the slot, even if it still remembers its old time.
   const release = executeTool('prepareCancellation', first, {});
   assert.equal(executeTool('respondToReview', first, { reviewId: release.reviewId, decision: 'confirm' }).status, 'confirmed');
+  authorizeMove(second);
   const reuse = executeTool('prepareReschedule', second, { slotId: slot });
-  assert.equal(executeTool('respondToReview', second, { reviewId: reuse.reviewId, decision: 'confirm' }).status, 'confirmed');
+  assert.equal(confirmFromScreen(second, reuse.reviewId, 'confirm').status, 'confirmed');
   const reopened = executeTool('prepareReschedule', first, { slotId: openSlotIds(shared)[0] });
   assert.equal(reopened.status, 'already_cancelled');
   assert.equal(openSlotIds(shared).includes(slot), false);
@@ -127,6 +214,7 @@ for (let round = 0; round < 25; round++) {
   assert.match(String(kept.instruction), /without asking/i);
   assert.equal(visitView(second).review, null);
   assert.equal(visitView(second).appointment.slotId, slot);
+  authorizeMove(second);
   const revise = executeTool('prepareReschedule', second, { slotId: openSlotIds(shared)[0] });
   assert.equal(executeTool('respondToReview', second, { reviewId: revise.reviewId, decision: 'change' }).status, 'needs_new_choice');
 
@@ -155,6 +243,7 @@ for (let round = 0; round < 25; round++) {
   const guarded = createVisit(createCalendar(), 'scenario-owner', 'browser');
   assert.throws(() => executeTool('verifyPatientIdentity', guarded, { dateOfBirth: 'March 14' }), DentalError);
   executeTool('verifyPatientIdentity', guarded, dob(guarded));
+  authorizeMove(guarded);
   const booked = [...guarded.calendar.slots.entries()].find(([, value]) => value.holder === 'other')![0];
   assert.equal(executeTool('prepareReschedule', guarded, { slotId: booked }).status, 'slot_unavailable');
   assert.throws(() => executeTool('respondToReview', guarded, { reviewId: 'stale', decision: 'confirm' }), DentalError);

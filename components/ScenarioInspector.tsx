@@ -12,7 +12,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import { Button } from './ui/button';
 import type { ScenarioPresentation } from '@/lib/presentation';
-import { latencySummary, type InspectionSnapshot } from '@/lib/inspection';
+import { dentalSessionEvidence, latencySummary, type InspectionSnapshot } from '@/lib/inspection';
 import { SIGNAL_COPY } from '@/lib/agent-signal';
 import { RUNTIME_PROFILE } from '@/lib/runtime-profile';
 
@@ -60,20 +60,13 @@ export function ScenarioInspector({
 
   function exportSession() {
     try {
-      const data = {
-        schemaVersion: 1,
-        scenario: scenario.id,
-        exportedAt: new Date().toISOString(),
-        outcome: outcome || null,
-        outcomeSource: outcome ? 'user-confirmed' : null,
-        ...snapshot,
-      };
+      const { data, filename } = dentalSessionEvidence(scenario.id, snapshot, outcome);
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
       );
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${scenario.id}-session.json`;
+      link.download = filename;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setExportError('');

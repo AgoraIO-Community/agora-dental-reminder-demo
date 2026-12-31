@@ -93,7 +93,7 @@ export function DeveloperGuide({
             </p>
             <h3>1. Create the app</h3>
             <CopyText text={d.createCommand} label="Copy create commands" />
-            <pre tabIndex={0}><code>{d.createCommand}</code></pre>
+            <pre tabIndex={0} className="demo-integration-prompt"><code>{d.createCommand}</code></pre>
             <h3>2. Configure credentials</h3>
             <p>
               Copy <code>env.local.example</code> to <code>.env.local</code> and
@@ -110,15 +110,15 @@ NEXT_AGORA_APP_CERTIFICATE=your_app_certificate`}</code></pre>
             <CopyText text={d.runCommand} label="Copy startup commands" />
             <pre tabIndex={0}><code>{d.runCommand}</code></pre>
             <p>
-              Open the local URL shown in your terminal, allow microphone
-              access, and try:
+              Open the local URL shown in your terminal, choose {scenario.startLabel},
+              allow microphone access and try this request.
             </p>
             <blockquote>{d.testRequest}</blockquote>
             <p>
               Use Under the hood to find the conversation, model and UI files
               to customize. For integration details, follow the Build guide below.
-              {scenario.boundaryShort}
             </p>
+            <p>{scenario.boundaryShort}</p>
           </TabsContent>
           <TabsContent value="stack" className="demo-build-content">
             <h3>From your application to a voice response</h3>

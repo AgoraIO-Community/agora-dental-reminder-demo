@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { NextRequest, NextResponse } from 'next/server';
 import { setBrowserCookie } from '../lib/dental/browser';
 import { calendarCookie } from '../lib/dental/state';
@@ -69,10 +70,15 @@ async function main() {
     assert.throws(() => visitByCapability('forged'));
     assert.equal(executeTool('getAppointment', fixture, {}).status, 'verification_required');
     const tools = phoneTools('https://tools.example', calendar);
-    assert.equal(tools.length, 9);
+    assert.equal(tools.length, 10);
+    assert.ok(tools.some(t => t.name === 'clarifyBooking'));
     assert.equal(tools[0].server.headers?.Authorization, `Bearer ${toolSecret}`);
     assert.ok(tools.every(tool => /^[a-zA-Z][a-zA-Z0-9]{0,63}$/.test(tool.name)), 'Platform tool names are camelCase letters and digits');
     const browser = browserTools('https://tools.example', calendar, fixture.capability);
+    const names = browser.map(tool => tool.function.name);
+    assert.deepEqual(names, tools.map(tool => tool.name));
+    const architecture = readFileSync('ARCHITECTURE.md', 'utf8');
+    for (const name of names) assert.ok(architecture.includes('`' + name + '`'), 'Undocumented dental tool: ' + name);
     assert.equal(browser[0].server.headers?.['X-Dental-Visit'], fixture.capability);
     assert.equal(JSON.stringify(browser.map(tool => tool.function)).includes(fixture.capability), false, 'browser capability stays out of model-visible schema');
     verifyWebhook('test', createHmac('sha256', 'secret').update('test').digest('hex'), 'secret');
@@ -101,7 +107,7 @@ async function main() {
         assert.equal(response.status, 200, origin);
         assert.equal(Boolean((await response.json()).dental_visit_id), enabled);
         assert.equal(bootstrap(two).toolsEnabled, enabled);
-        assert.equal(toolCount, enabled ? 9 : 0);
+        assert.equal(toolCount, enabled ? tools.length : 0);
     }
     process.env.AGENT_TOOL_SERVER_URL = 'https://tools.example/path';
     assert.equal(bootstrap(one).mode, 'incomplete', 'malformed tool configuration must not silently start billable calls');

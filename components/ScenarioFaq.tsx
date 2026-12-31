@@ -10,7 +10,7 @@ import {
 
 const questions = [
   { question: 'Can it call my phone?', answer: 'The hosted demo uses browser audio. A dedicated single-server installation can call up to five approved numbers after you supply a Twilio SIP trunk and confirm the list and time.' },
-  { question: 'Does it update a real calendar?', answer: 'No. When the demo calendar is enabled, Riley can confirm, move or cancel your appointment on a fictional clinic calendar that exists only for this call. No real clinic record or Cal.com calendar changes.' },
+  { question: 'Does it update a real calendar?', answer: 'No. Basic reminders are verbal. With the demo calendar enabled, Riley can update one fictional visit. Shared sessions expire after two hours. No real clinic record or Cal.com calendar changes.' },
   { question: 'Where are SIP settings stored?', answer: 'On a single-server installation, settings stay in server memory for your browser session or in server environment variables. They are never saved in browser storage. Restarting this demo loses local settings and tracking, but an accepted phone campaign may continue in Agora.' },
   {
     "question": "How long does a session last?",
@@ -30,7 +30,11 @@ const questions = [
   },
   {
     "question": "Can I confirm, cancel or change the appointment?",
-    "answer": "With the demo calendar enabled, yes: after you verify your date of birth, Riley reads back any change and makes it only after you say yes, or after you press Confirm on screen. You can also ask for a person; Riley briefs a simulated front desk. Without the calendar, nothing is saved and a preferred time is only recapped."
+    "answer": "With the demo calendar enabled, verify the fictional date of birth first. You can confirm attendance or approve a cancellation after the read-back. To move your appointment, choose Move this visit, then Confirm new time on screen. Contact the front desk for a separate visit. Without the calendar, nothing is saved and a preferred time is only recapped."
+  },
+  {
+    question: 'How do I enable the demo calendar?',
+    answer: 'Set AGENT_TOOL_SERVER_URL to the public HTTPS origin of this server. A single Node server can keep visits in memory. Shared deployments, including Vercel, also need a working REDIS_URL and the server-side App Certificate. The server attaches the tools when it creates a visit.',
   },
   {
     "question": "What should I prepare?",
@@ -38,7 +42,7 @@ const questions = [
   },
   {
     "question": "Can I change what I said?",
-    "answer": "Yes. Correct a detail, ask for clarification or request a verbal recap. This demo keeps details only within the current conversation."
+    "answer": "Yes. Correct a request before confirming. A new booking request clears any pending proposal. Only a screen confirmation after the read-back can move the original visit. A separate booking request leaves the original time unchanged."
   },
   {
     "question": "What if my microphone does not work?",

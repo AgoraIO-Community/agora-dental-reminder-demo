@@ -12,6 +12,7 @@ export type DentalVisit = {
   appointment: { status: string; visit: string; dentist: string; when?: string; original: string; slotId: string; originalSlotId: string };
   identity: { verified: boolean; attempts: number; locked: boolean };
   attendance: string; outcome?: string;
+  bookingIntent?: 'clarify' | 'additional' | 'replace' | 'authorized';
   handoff?: { reason: string; summary: string; at: number };
   review: { id: string; kind: 'reschedule' | 'cancel'; slotId?: string; readBack: string } | null;
   days: { date: string; slots: { id: string; hour: number; state: 'mine' | 'offered' | 'open' | 'booked' }[] }[];
@@ -60,14 +61,24 @@ export function DentalVisitPanel({ visit, live = true, variant = 'full', onDecid
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   if (!visit) return null;
-  const decide = async (decision: 'confirm' | 'decline') => {
-    if (!visit.review) return;
+  const decide = async (action: 'replace' | 'additional' | 'keep' | 'confirm' | 'decline') => {
+    const body = action === 'confirm' || action === 'decline'
+      ? { reviewId: visit.review?.id, decision: action }
+      : { revision: visit.revision, choice: action };
     setBusy(true); setError('');
     try {
-      const response = await fetch(dentalEndpoint(`/api/dental/visits/${encodeURIComponent(visit.id)}/review`), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reviewId: visit.review.id, decision }) });
+      const response = await fetch(dentalEndpoint(`/api/dental/visits/${encodeURIComponent(visit.id)}/review`), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const result = await response.json();
-      if (!response.ok || !['confirmed', 'kept_original'].includes(result.status)) {
+      if (!response.ok || !['confirmed', 'kept_original', 'replacement_authorized', 'additional_unsupported'].includes(result.status)) {
         setError(result.error ?? 'Could not save that choice. Check the current appointment.');
+        return;
+      }
+      if (result.status === 'replacement_authorized') {
+        onDecided?.('I chose to move this visit on screen. Please check the appointment and help me choose a time.');
+        return;
+      }
+      if (result.status === 'additional_unsupported') {
+        onDecided?.('I chose to keep my appointment. I understand separate visits require the front desk.');
         return;
       }
       onDecided?.(result.status === 'kept_original' ? 'I chose to keep my original appointment on screen.' : result.appointment.status === 'cancelled' ? 'I just confirmed the cancellation on screen.' : 'I just confirmed the new time on screen.');
@@ -87,6 +98,24 @@ export function DentalVisitPanel({ visit, live = true, variant = 'full', onDecid
       <li className="dental-mode" data-state={visit.attendance === 'not_attending' ? 'declined' : undefined}>{ATTENDANCE_LABEL[visit.attendance] ?? label(visit.attendance)}</li>
       {visit.outcome ? <li className="dental-mode">Call {label(visit.outcome)}</li> : null}
     </ul>
+    {visit.bookingIntent && !visit.review && !visit.outcome && (
+      <div className="dental-review" role="status">
+        {visit.bookingIntent === 'additional' ? (
+          <p>Your original time is unchanged. This demo can’t add a visit. Contact the front desk for a separate appointment.</p>
+        ) : visit.bookingIntent === 'authorized' ? (
+          <><p>Choose a new time with the assistant. Your current time stays booked until you confirm.</p>
+            {live && <div className="dental-actions"><Button size="sm" variant="outline" disabled={busy} onClick={() => decide('keep')}>Keep original</Button></div>}
+          </>
+        ) : (
+          <><p>Move this visit or keep it and ask the front desk about a separate visit?</p>
+            {live && <div className="dental-actions">
+              <Button size="sm" disabled={busy} onClick={() => decide('replace')}>Move this visit</Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => decide('additional')}>Separate visit</Button>
+            </div>}
+          </>
+        )}
+      </div>
+    )}
     {visit.review ? <div className="dental-review" role="status" aria-live="polite"><p>{compact ? (visit.review.kind === 'cancel' ? 'Cancel this visit?' : (visit.review.slotId ? `Move to ${slotLabel(visit.review.slotId)}?` : visit.review.readBack)) : visit.review.readBack}</p>{live ? <div className="dental-actions"><Button size="sm" disabled={busy} onClick={() => decide('confirm')}>{visit.review.kind === 'cancel' ? 'Confirm cancellation' : 'Confirm new time'}</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => decide('decline')}>Keep original</Button></div> : null}</div> : null}
     {!visit.review && offered.length && !compact ? <p className="dental-offered" role="status">Offered: {offered.join(', ')}</p> : null}
     {visit.handoff ? <div className="dental-handoff"><Headset size={15} aria-hidden="true" /><div><strong>Front desk summary saved · {label(visit.handoff.reason)}</strong>{compact ? null : <p>{visit.handoff.summary}</p>}</div></div> : null}

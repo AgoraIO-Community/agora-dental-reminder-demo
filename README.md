@@ -19,7 +19,9 @@ Hear a fictional Boston dental appointment reminder and discuss attendance, canc
 
 ## Browser appointments and optional phone calls
 
-One long-running Node server without Redis can use a Twilio SIP trunk to call up to five approved recipients. With `AGENT_TOOL_SERVER_URL` set to a valid public HTTPS origin, browser and phone calls share one tool set: each call gets a random patient and existing booking, verifies date of birth before sharing details, records attendance, reschedules or cancels after an explicit read-back, briefs a front desk hand-off and records wrong-person or voicemail outcomes. Browser voice below remains available without telephony. On Vercel, browser appointments require `REDIS_URL` for encrypted shared state. This deployment is browser-only. Cal.com is not connected. See [setup, architecture and limitations](docs/DENTAL-IMPLEMENTATION.md).
+Browser reminders work without a phone account. With a valid `AGENT_TOOL_SERVER_URL` and a visit, Riley can verify a fictional date of birth, record attendance and prepare changes to one existing booking. Moving it requires two separate choices on screen. A second booking requires the front desk. No clinic or Cal.com record changes.
+
+Vercel supports browser visits with encrypted Redis storage. A dedicated long-running Node server without Redis can also use a Twilio SIP trunk to call up to five approved recipients. Without access to the appointment desk, a phone caller must contact the front desk to move a visit. See [setup, architecture and limitations](docs/DENTAL-IMPLEMENTATION.md).
 
 ## Preview
 
@@ -32,7 +34,7 @@ One long-running Node server without Redis can use a Twilio SIP trunk to call up
 - Hear an exact fictional appointment date, time, clinic and address.
 - Discuss attendance or a cancellation/rescheduling preference.
 - Review arrival guidance and ask administrative questions.
-- Confirm a change after the read-back when the demo calendar is enabled. Basic mode gives a verbal recap.
+- Approve a move on screen or confirm a cancellation after the read-back. Basic mode gives a verbal recap.
 - **Feedback:** after a call, tell us how it went and what you want to build. When you open the demo directly, you can also choose **Don't see your use case?** under the start button. The embedded preview hides that link. For a self-hosted demo, configure delivery in `lib/submit-feedback.ts` to collect responses.
 
 ## Tech Stack
@@ -79,8 +81,6 @@ fi
 
 The first local install records its start time in `.agora-demo-install-time`. pnpm writes it before dependency resolution. With `npm install`, the install script reads the npm process start time when available. Reinstalling preserves the original value.
 
-Create or select a project in [Agora Console](https://console.agora.io/). Open **Manage credentials** and copy its **App ID** and **Primary certificate** into `.env.local` ([instructions](https://docs.agora.io/en/introduction/console-setup)):
-
 For manual setup, create or select a project in [Agora Console](https://console.agora.io/). Open **Manage credentials** and copy its **App ID** and **Primary certificate** into `.env.local` ([instructions](https://docs.agora.io/en/introduction/console-setup)):
 
 ```dotenv
@@ -121,21 +121,27 @@ The maintained Community demo uses GitHub Actions for production deployment afte
 1. Choose **Start browser reminder** and allow microphone access.
 2. Try: “Please remind me of the dental appointment. I would like to discuss changing the time.”
 3. Discuss attendance or a cancellation/rescheduling preference.
-4. Confirm a change after the read-back when the demo calendar is enabled. Basic mode gives a verbal recap.
+4. With the demo calendar enabled, choose **Move this visit** before looking for a replacement. After the read-back, select **Confirm new time** on the appointment desk. Voice approval alone cannot move the visit. Contact the front desk for a separate booking. Basic mode gives a verbal recap.
 
 ### Architecture
 
 ```mermaid
 flowchart TB
-  Browser[Browser voice workspace] <-->|Audio over RTC| Agent[Agora voice AI Agent]
-  Agent -->|Transcript and events over RTM| Browser
-  Browser -->|Start and stop requests| Server[Next.js server]
-  Server -->|RTC and RTM tokens| Browser
-  Server -->|Start and stop| Agent
-  Reference[Bundled scenario reference] -->|Prompt context| Server
+  Browser["Browser"] <-->|RTC / RTM| Agent["Agora Agent"]
+  Browser <-->|Tokens and session| Server["Next.js"]
+  Server --> Basic["Basic reminder without tools"]
+  Server -->|Calendar enabled| Tools["Visit-scoped tools"]
+  Basic --> Agent
+  Tools --> Agent
+  Agent -.->|"POST /api/dental/tools/{tool}"| Visit["Fictional visit"]
+  Browser -->|Authorize and confirm| Visit
+  Visit -->|SSE| Browser
+  Visit <--> Store["Node memory or shared Redis"]
 ```
 
-Next.js issues browser tokens and supplies the scenario instructions when starting the Agora Agent. Conversation behavior is prompt-driven; no live business system is connected. See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
+**Basic reminder.** Without a valid callback origin, Riley discusses one example appointment and gives a verbal recap. No calendar tools are attached.
+
+**Demo calendar.** Next.js creates a visit before inviting the Agent. The [tool definitions](lib/dental/tools.ts) currently provide ten operations for identity, appointment lookup, attendance, booking clarification, openings, move and cancellation proposals, review, front desk summaries and call outcomes. Calls go to `POST /api/dental/tools/{tool}`. The appointment desk receives updates over SSE. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 <a id="faq-and-limitations"></a>
 
@@ -147,7 +153,7 @@ Please remind me of the dental appointment. I would like to discuss changing the
 
 ### What is available?
 
-Hear an exact fictional appointment date, time, clinic and address. Discuss attendance or a cancellation/rescheduling preference. Review arrival guidance and ask administrative questions. Confirm a change after the read-back when the demo calendar is enabled. Basic mode gives a verbal recap.
+In basic mode you can discuss attendance and ask for a recap. With the calendar enabled, verify the fictional date of birth to record attendance or confirm a cancellation by voice or on screen after the read-back. For a move, choose **Move this visit**, pick an offered time and select **Confirm new time** after the read-back. A separate visit requires the front desk and leaves the original slot unchanged.
 
 ### What remains simulated?
 
@@ -159,13 +165,15 @@ Check browser microphone permission, the selected input device, and your Agora A
 
 ### Can I save a copy of the conversation?
 
-Yes. Open Inspector and select **Export session evidence** to download the current or latest call as JSON. Export it before starting another call or refreshing the page.
+Yes. Open Inspector and select **Export session evidence** to download the current or latest call as JSON. Export it before starting another call or refreshing the page. The file is `dental-reminder-session.json` with `scenario` set to `dental-reminder`. Readers should also accept `07-event-confirmation` in older files. Check the transcript before sharing.
 
 <a id="customize"></a>
 
 ### How do I make this demo more realistic?
 
-Connect your own knowledge base and business services using [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm), [tool calling](https://docs.agora.io/en/ai/build/tools/custom-tools), or [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools). When adding tools, set `advancedFeatures.enable_tools` to `true` in [Agent setup](app/api/invite-agent/route.ts).
+Set `AGENT_TOOL_SERVER_URL` to this server’s public HTTPS origin without a path. A single Node process can store visits in memory. Shared deployments, including Vercel, require a working `REDIS_URL` and the server-side App Certificate. [Agent setup](app/api/invite-agent/route.ts) derives `enable_tools` from the visit. Changing that flag alone cannot create one.
+
+Connect your own knowledge base and business services using [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm), [tool calling](https://docs.agora.io/en/ai/build/tools/custom-tools), or [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools).
 
 ### How do I adapt this demo to my own use case?
 

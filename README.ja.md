@@ -2,7 +2,7 @@
 
 ## ブラウザー予約とオプションの電話発信
 
-デモカレンダーでは、通話ごとに架空の患者と予約を生成します。画面に表示された架空の生年月日で本人確認を行い、来院予定を記録し、空き時間を調べ、読み上げ内容を確認してから予約を変更またはキャンセルできます。Vercel では Redis を使って複数のインスタンスで予約を共有します。電話発信には Redis を設定しない単一の常駐サーバーと独自の Twilio SIP トランクが必要です。発信先は許可を得た最大 5 件です。 [Implementation / setup](docs/DENTAL-IMPLEMENTATION.md)
+デモカレンダーでは、通話ごとに架空の患者と既存の予約を生成します。画面の架空の生年月日で本人確認を行い、来院予定を記録できます。日時の変更には画面での二段階の操作が必要です。別の予約は元の日時を維持したまま受付に相談してください。Vercel では Redis で予約を共有します。電話発信には Redis を設定しない単一の常駐サーバーと独自の Twilio SIP トランクが必要です。発信先は許可を得た最大 5 件です。画面を操作できない場合は受付に変更を依頼してください。[実装と設定](docs/DENTAL-IMPLEMENTATION.md)
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
@@ -34,7 +34,7 @@
 - 架空の定期歯科検診の日時・住所・タイムゾーンを確認します。
 - 来院する・しない・未定・変更や取消の希望を伝えます。
 - 一般的な来院案内を確認します。医療上の準備は実際の診療所に確認してください。
-- デモカレンダーが有効な場合は読み上げ内容を確認してから変更を承認します。基本モードでは口頭で要約します。
+- デモカレンダーが有効な場合は画面で日時の変更を承認したり、読み上げ後にキャンセルを確定したりできます。基本モードでは口頭で要約します。
 - **フィードバック：** 通話後に使い心地と作りたいものを伝えられます。デモを単独で開くと、開始ボタンの下の **Don't see your use case?** から用途を伝えることもできます。埋め込みプレビューではこのリンクは表示されません。セルフホストの場合は、`lib/submit-feedback.ts` で送信先を設定すると回答を収集できます。
 
 <a id="tech-stack"></a>
@@ -126,21 +126,27 @@ Community の公式デモは、GitHub Actions で検証に成功した後に本�
 1. **Start browser reminder** を選び、マイクへのアクセスを許可します。
 2. 例: “Please remind me of the dental appointment. I would like to discuss changing the time.”
 3. 来院する・しない・未定・変更や取消の希望を伝えます。
-4. デモカレンダーが有効な場合は読み上げ内容を確認してから変更を承認します。基本モードでは口頭で要約します。
+4. デモカレンダーが有効な場合は、画面で **Move this visit** を選んでから空き時間を検索します。読み上げ内容を確認し、**Confirm new time** を選択します。音声だけでは変更できません。別の予約を追加するには受付にご相談ください。基本モードでは口頭で要約します。
 
 ### アーキテクチャ
 
 ```mermaid
 flowchart TB
-  Browser[ブラウザーの音声画面] <-->|RTC 音声| Agent[Agora 音声 AI Agent]
-  Agent -->|RTM 文字起こしとイベント| Browser
-  Browser -->|開始と停止のリクエスト| Server[Next.js サーバー]
-  Server -->|RTC と RTM のトークン| Browser
-  Server -->|開始と停止| Agent
-  Reference[同梱のシナリオ資料] -->|プロンプトのコンテキスト| Server
+  Browser["ブラウザー"] <-->|RTC / RTM| Agent["Agora Agent"]
+  Browser <-->|トークンとセッション| Server["Next.js"]
+  Server --> Basic["基本案内はツールなし"]
+  Server -->|カレンダー有効| Tools["予約専用ツール"]
+  Basic --> Agent
+  Tools --> Agent
+  Agent -.->|"POST /api/dental/tools/{tool}"| Visit["架空の予約"]
+  Browser -->|許可と確定| Visit
+  Visit -->|SSE| Browser
+  Visit <--> Store["単一プロセスのメモリまたは共有 Redis"]
 ```
 
-Next.js がブラウザー用トークンを発行し、Agora Agent の起動時にシナリオの指示を渡します。会話はプロンプトに基づき、実際の業務システムには接続していません。詳細は [ARCHITECTURE.md](ARCHITECTURE.md) を参照してください。
+**基本案内**　有効なコールバック先がなければ、Riley はカレンダー用のツールを使わず、予約例について話し、口頭で要約します。
+
+**デモカレンダー**　Next.js は Agent の起動前に予約セッションを作成します。[現在のツール定義](lib/dental/tools.ts)には、本人確認、予約照会、来院予定の記録、予約意図の確認、空き時間検索、変更案の作成、キャンセル案の作成、確認への応答、受付用の要約、通話結果の記録の 10 項目があります。各ツールは `POST /api/dental/tools/{tool}` を呼び出し、画面は SSE で更新を受け取ります。詳しくは [ARCHITECTURE.md](ARCHITECTURE.md) を参照してください。
 
 <a id="faq-and-limitations"></a>
 
@@ -154,7 +160,7 @@ Please remind me of the dental appointment. I would like to discuss changing the
 
 ### 対応範囲は何ですか？
 
-架空の定期歯科検診の日時・住所・タイムゾーンを確認します。 来院する・しない・未定・変更や取消の希望を伝えます。 一般的な来院案内を確認します。医療上の準備は実際の診療所に確認してください。 デモカレンダーが有効な場合は読み上げ内容を確認してから変更を承認します。基本モードでは口頭で要約します。
+基本モードでは来院予定を伝え、口頭の要約を聞けます。カレンダー利用時は架空の生年月日で本人確認を行い、来院予定を記録できます。キャンセルは読み上げ後に音声または画面で確定します。日時の変更には **Move this visit** を選び、提示された候補から選択し、読み上げ後に **Confirm new time** を押してください。別の予約は元の日時を維持したまま受付に相談してください。
 
 ### 実行されないことは何ですか？
 
@@ -166,13 +172,15 @@ Please remind me of the dental appointment. I would like to discuss changing the
 
 ### 会話のコピーを保存できますか？
 
-はい。Inspector で **Export session evidence** を選び、現在または直前の通話を JSON でダウンロードできます。次の通話やページ更新の前にエクスポートしてください。
+はい。Inspector で **Export session evidence** を選び、現在または直前の通話を JSON でダウンロードできます。次の通話やページ更新の前にエクスポートしてください。ファイル名は `dental-reminder-session.json`、`scenario` は `dental-reminder` です。過去のファイルを読む際は `07-event-confirmation` にも対応してください。共有前に文字起こしを確認してください。
 
 <a id="customize"></a>
 
 ### 実際の業務に近づけるにはどうしますか？
 
-[RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm)、[ツール呼び出し](https://docs.agora.io/en/ai/build/tools/custom-tools)、[MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools) で独自のナレッジベースや業務サービスに接続します。 ツールを追加する際は [Agent 設定](app/api/invite-agent/route.ts)で `advancedFeatures.enable_tools` を `true` にします。
+`AGENT_TOOL_SERVER_URL` にこのサーバーのパスを含まない公開 HTTPS オリジンを設定します。単一の常駐 Node プロセスではメモリを使えます。Vercel などの共有環境では、利用可能な `REDIS_URL` とサーバー側の App Certificate も必要です。[起動処理](app/api/invite-agent/route.ts)が予約セッションに応じて `enable_tools` を設定します。フラグだけを有効にしてもセッションは作成されません。
+
+[RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm)、[ツール呼び出し](https://docs.agora.io/en/ai/build/tools/custom-tools)、[MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools) で独自のナレッジベースや業務サービスに接続します。
 
 ### 自分の用途に合わせるにはどうしますか？
 

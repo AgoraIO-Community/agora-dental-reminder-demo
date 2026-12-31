@@ -4,6 +4,33 @@
 
 With a public HTTPS `AGENT_TOOL_SERVER_URL`, the browser can verify a fictional patient, record attendance and confirm a change on a fictional calendar. Vercel also requires a server-only `REDIS_URL`. Instances share encrypted, expiring visits and atomic decisions. SSE subscribers read the committed appointment on connection and after each notification. A dedicated single Node process without Redis can also handle trusted BYO SIP calls. See [configuration and limits](docs/DENTAL-IMPLEMENTATION.md). The conversation-only mode below is available without a callback.
 
+Only the owning browser can authorize a replacement for the current visit revision and confirm a specific move by review ID. Voice tools can clarify the request, offer slots after authorization and prepare a review. A correction invalidates the previous review. Additional visits require the front desk.
+
+### Browser tool flow
+
+```mermaid
+flowchart TB
+  Start["Next.js invite"] -->|No visit| Basic["Verbal reminder without tools"]
+  Start -->|Visit created| Agent["Agent with visit-scoped tools"]
+  Agent -->|"POST /api/dental/tools/{tool}"| Calendar["Fictional calendar"]
+  Calendar <-->|Single process| Memory["Node memory"]
+  Calendar <-->|Shared deployment| Redis["Encrypted Redis records"]
+  Calendar -->|SSE| Desk["Appointment desk"]
+  Desk -->|Move this visit| Search["Authorize replacement search"]
+  Search --> Proposal["Offer and read back a replacement"]
+  Proposal -->|Confirm new time on screen| Move["Recheck and move the visit"]
+  Desk -->|Separate visit| Keep["Keep original and contact front desk"]
+```
+
+[Browser setup](lib/dental/browser.ts) requires a public HTTPS origin without a path to attach calendar tools. The hosted Agent must be able to reach it. A single Node server uses memory. Vercel or a configured Redis URL selects shared mode, which also requires a valid `REDIS_URL` and server-side App Certificate. Missing prerequisites leave the browser without tools. A configured store outage can block setup. The [invite handler](app/api/invite-agent/route.ts) derives `enable_tools` from the visit.
+
+The current [tool set](lib/dental/tools.ts) has ten operations. For browser visits, the hosted Agent calls them with a visit-specific grant.
+
+- `verifyPatientIdentity` checks the fictional date of birth before `getAppointment` or `recordAttendance`.
+- `clarifyBooking` clears prior proposals. Additional visits require the front desk and preserve the original slot. After **Move this visit**, the agent checks `getAppointment`, uses `findOpenings` and passes a current offer to `prepareReschedule`. The server checks availability again when the owner chooses **Confirm new time**.
+- `prepareCancellation` also returns a read-back. After it, `respondToReview` can confirm a cancellation by voice. A spoken yes cannot authorize a move. The screen sends decisions to `POST /api/dental/visits/{id}/review`.
+- `transferToFrontDesk` can save a briefing with consent. Browser calls do not connect to staff. `reportCallOutcome` closes the visit.
+
 ## Components
 
 The browser uses Agora RTC for audio and RTM for transcript and Agent events. In conversation-only mode, Next.js signs credentials and starts and stops the managed Agent. No business session, data API, local file store or persistent application database is required. Native Node.js, Docker and a Next.js-compatible serverless deployment use the same conversation flow. Actual hosted voice acceptance remains a separate check.
@@ -21,6 +48,10 @@ The page requests an RTC/RTM token and starts the managed Agent using requester_
 ## State
 
 Scenario instructions and static public reference material are bundled with the app. Current-call transcript, activity and Inspector state live in browser memory. Conversation-only mode needs no appointment store. The shared browser store is implemented in `lib/dental/shared-store.ts`.
+
+### Session evidence
+
+Inspector exports schema version 1 as `dental-reminder-session.json` with `scenario` set to `dental-reminder`. When reading older JSON, pass the parsed `scenario` to [normalizeEvidenceScenario](lib/inspection.ts). It maps `07-event-confirmation` to the same label without rewriting the file. The runtime ID, analytics, backend routes and public links stay unchanged. The file includes the transcript and timing data. Review it before sharing.
 
 ## Ownership and invariants
 
@@ -55,7 +86,7 @@ Explain only the listed general arrival guidance: arrive ten minutes early and p
 
 If asked to send a reminder, update a calendar, notify the clinic or arrange a callback, explain the specific unavailable action and offer a concise verbal recap. Close with the original exact appointment time, the latest stated attendance intention and any requested change, clearly separating them and saying no clinic record, notification or calendar entry was changed. Do not pressure a hesitant caller or promise that a real clinic can retrieve this conversation.
 
-### Capability boundary
+### Conversation-only capability boundary
 
 This is one fictional dental appointment, not a patient record or evidence of an actual clinic visit. No patient lookup, appointment system, dialer, notification, calendar or external action is connected. Never claim an attendance response was saved, an appointment was changed or cancelled, or a message was sent. Do not disclose further details after a wrong-person response. Do not collect patient identifiers, medical history, insurance or payment information. Do not diagnose, invent clinical preparation rules or promise treatment outcomes. The caller may discuss preferences, but only the original configured appointment has a time.
 

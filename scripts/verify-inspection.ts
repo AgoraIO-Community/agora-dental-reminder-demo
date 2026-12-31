@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import {
+  dentalSessionEvidence,
+  EMPTY_INSPECTION,
+  normalizeEvidenceScenario,
   latencySummary,
   normalizeSdkTurn,
   parseRawTurn,
@@ -89,6 +92,28 @@ assert.equal(window.length, 50);
 assert.equal(window[0].turnId, 31);
 const scenario = getScenarioPresentation();
 assert.equal(scenario.id, getScenarioConfig().id);
+assert.equal(scenario.id, '07-event-confirmation');
+assert.equal(scenario.startLabel, 'Start browser reminder');
+assert.equal(scenario.developer.createCommand, 'npx agora-dental-reminder-demo@latest my-app\ncd my-app');
+assert.match(scenario.developer.assistantPrompt, /agora init my-app --recipe agora-dental-reminder-demo /);
+
+const legacy = { schemaVersion: 1, scenario: '07-event-confirmation', ...EMPTY_INSPECTION };
+const oldFile = JSON.stringify(legacy);
+const saved = JSON.parse(oldFile);
+assert.equal(normalizeEvidenceScenario(saved.scenario), 'dental-reminder');
+assert.equal(JSON.stringify(saved), oldFile);
+assert.equal(normalizeEvidenceScenario('another-demo'), 'another-demo');
+for (const id of [legacy.scenario, 'dental-reminder']) {
+  const { data, filename } = dentalSessionEvidence(id, { ...legacy, turns: [zero] }, 'helpful');
+  const exported = JSON.parse(JSON.stringify(data));
+  assert.equal(filename, 'dental-reminder-session.json');
+  assert.equal(exported.scenario, 'dental-reminder');
+  assert.equal(normalizeEvidenceScenario(exported.scenario), normalizeEvidenceScenario(saved.scenario));
+  assert.equal(exported.schemaVersion, legacy.schemaVersion);
+  assert.equal(exported.outcomeSource, 'user-confirmed');
+  assert.deepEqual(exported.turns, [zero]);
+}
+assert.equal(getScenarioPresentation().id, legacy.scenario);
 assert.ok(
   scenario.summary && scenario.startLabel && scenario.outcomes.length > 0,
 );

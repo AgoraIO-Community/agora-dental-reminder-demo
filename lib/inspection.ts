@@ -48,6 +48,26 @@ export interface InspectionSnapshot {
   interruptions: number;
 }
 
+// Normalize the evidence label only. Keep existing runtime and analytics IDs stable.
+export function normalizeEvidenceScenario(scenario: string) {
+  return scenario === '07-event-confirmation' ? 'dental-reminder' : scenario;
+}
+
+export function dentalSessionEvidence(id: string, snapshot: InspectionSnapshot, outcome: string) {
+  const scenario = normalizeEvidenceScenario(id);
+  return {
+    filename: `${scenario}-session.json`,
+    data: {
+      ...snapshot,
+      schemaVersion: 1,
+      scenario,
+      exportedAt: new Date().toISOString(),
+      outcome: outcome || null,
+      outcomeSource: outcome ? 'user-confirmed' : null,
+    },
+  };
+}
+
 export const EMPTY_INSPECTION: InspectionSnapshot = {
   lifecycle: 'ready',
   startedAt: null,

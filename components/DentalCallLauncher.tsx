@@ -156,7 +156,7 @@ export function DentalCallLauncher({ scenario, isLoading, error, onStart, onBuil
         <div className="dental-hero-actions">
           <Button disabled={isLoading || !bootstrap} aria-busy={isLoading} onClick={onStart}>
             {isLoading ? <Loader2 className="animate-spin" /> : <Mic />}
-            {isLoading ? 'Connecting…' : 'Start browser reminder'}
+            {isLoading ? 'Connecting…' : scenario.startLabel}
           </Button>
           <Button variant="outline" data-recipe-build="" onClick={onBuild}>Build Now <ArrowUpRight /></Button>
         </div>

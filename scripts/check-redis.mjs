@@ -95,7 +95,7 @@ if (process.send) {
     const originalTtl = await redis.pttl(sessionKey);
     assert.ok(originalTtl > 0 && originalTtl <= 7200000);
     const first = await start(cookieOf(entry));
-    assert.equal(first.tools.length, 9);
+    assert.equal(first.tools.length, 10);
     assert.ok(first.id);
     const initial = await callback(first, 'getAppointment');
     assert.equal(initial.http, 200, 'the original tool headers must work on another worker');
@@ -138,11 +138,19 @@ if (process.send) {
     assert.equal((await callback(first, 'verifyPatientIdentity', dob)).status, 'verified');
     assert.equal((await nextView(2)).identity.verified, true);
     assert.equal((await callback(first, 'recordAttendance', { attendance: 'not_attending' })).status, 'recorded');
+    assert.equal((await callback(first, 'clarifyBooking', { request: 'Move my current appointment.' })).status, 'replacement_choice_required');
+    const choice = await nextView(4);
+    const replace = cookie => review(request(path + 'visits/' + first.id + '/review', cookie, {
+      choice: 'replace', revision: choice.revision,
+    }), params({ id: first.id }));
+    assert.equal((await replace(stranger)).status, 404);
+    assert.equal((await replace(first.cookie)).status, 200);
+    assert.equal((await replace(first.cookie)).status, 409);
     const slots = await callback(first, 'findOpenings', { date: 'any', period: 'any' });
     const { slotId } = slots.openings[0];
     const proposed = await callback(first, 'prepareReschedule', { slotId });
     assert.equal(proposed.status, 'confirmation_required');
-    const pending = await nextView(5);
+    const pending = await nextView(7);
     assert.equal(pending.review.id, proposed.reviewId);
     assert.equal(pending.appointment.slotId, before.appointment.slotId);
     assert.equal((await decide(proposed.reviewId, 'confirm', stranger)).http, 404);
@@ -150,10 +158,11 @@ if (process.send) {
       callback(first, 'respondToReview', { reviewId: proposed.reviewId, decision: 'confirm' }),
       decide(proposed.reviewId, 'confirm'),
     ]);
-    assert.deepEqual([voice.status, screen.status].sort(), ['already_decided', 'confirmed']);
-    const moved = await nextView(6);
+    assert.equal(screen.status, 'confirmed');
+    assert.ok(['already_decided', 'screen_confirmation_required'].includes(voice.status));
+    const moved = await nextView(8);
     assert.equal(moved.appointment.slotId, slotId);
-    assert.equal(moved.revision, 6);
+    assert.equal(moved.revision, 8);
     assert.equal(moved.review, null);
     await reader.cancel();
     other.kill();
@@ -167,7 +176,7 @@ if (process.send) {
     assert.equal((await snapshot(first)).appointment.status, 'cancelled');
     const reconnect = await events(request(path + 'events', first.cookie));
     reader = reconnect.body.getReader();
-    assert.equal((await nextView(10)).appointment.status, 'cancelled');
+    assert.equal((await nextView(12)).appointment.status, 'cancelled');
     await reader.cancel();
     const second = await start(first.cookie);
     assert.notEqual(first.id, second.id);

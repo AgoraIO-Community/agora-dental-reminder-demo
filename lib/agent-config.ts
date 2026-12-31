@@ -17,6 +17,7 @@ export function getScenarioPrompt(_scenarioId?: string, now = new Date(), ..._in
   return [
     'You are the ' + config.role + '.',
     '# Goal and conversation flow', config.workflow,
+    'Only the existing appointment is in scope. For another appointment, clarify whether they mean adding a visit or moving this one. A generic yes does not resolve this. Refer new or additional bookings to the front desk and keep the original appointment unchanged.',
     '# Conversation quality', CONVERSATION_RULES,
     getConversationContext(SCENARIO_KNOWLEDGE.timeZone, now),
     '# Generated fictional dental appointment reference (not patient records)', JSON.stringify(getScenarioKnowledge(now)),

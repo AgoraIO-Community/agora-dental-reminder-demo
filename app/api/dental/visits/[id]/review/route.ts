@@ -1,21 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { browserSession, DentalError, errorResponse, jsonBody, sameOrigin, sharedBrowserMode } from '@/lib/dental/state';
 import { ownerRef, updateSession } from '@/lib/dental/shared-store';
-import { confirmFromScreen, ownedVisit } from '@/lib/dental/calendar';
+import { chooseBookingFromScreen, confirmFromScreen, ownedVisit, type Visit } from '@/lib/dental/calendar';
 export const runtime = 'nodejs';
-/** On-screen Confirm or Keep original for the pending change; the agent learns the result on its next review call. */
+/** Owner-only choices and review decisions. Tool credentials cannot grant either. */
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) { try {
     sameOrigin(request);
     const { id } = await context.params;
     const body = await jsonBody(request);
-    if (body.decision !== 'confirm' && body.decision !== 'decline') throw new DentalError('Choose confirm or decline.');
+    const apply = (visit: Visit) => {
+        if (body.choice !== undefined) {
+            if (body.decision !== undefined || body.reviewId !== undefined)
+                throw new DentalError('Choose a booking action separately from reviewing a change.');
+            return chooseBookingFromScreen(visit, body.revision, body.choice);
+        }
+        if (body.decision !== 'confirm' && body.decision !== 'decline') throw new DentalError('Choose confirm or decline.');
+        return confirmFromScreen(visit, body.reviewId, body.decision);
+    };
     const result = sharedBrowserMode()
         ? await updateSession(ownerRef(request), visits => {
             const visit = visits.find(item => item.id === id);
             if (!visit || visit.expires <= Date.now()) throw new DentalError('Appointment not found.', 404);
-            return confirmFromScreen(visit, body.reviewId, body.decision);
+            return apply(visit);
         })
-        : confirmFromScreen(ownedVisit(browserSession(request).id, id), body.reviewId, body.decision);
+        : apply(ownedVisit(browserSession(request).id, id));
     if (result.status === 'already_decided' || result.status === 'slot_taken') {
         const error = result.status === 'slot_taken'
             ? 'That time is no longer open. Ask for another time.'

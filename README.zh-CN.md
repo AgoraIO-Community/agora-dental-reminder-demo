@@ -2,7 +2,7 @@
 
 ## 浏览器预约与可选电话外呼
 
-浏览器日历模式会为每通电话生成虚构患者和预约。按页面提示核验虚构出生日期后，可以记录到诊意向、查询空位，并在复述确认后改期或取消。Vercel 通过 Redis 跨实例共享预约。电话外呼需要未配置 Redis 的常驻单实例服务和自备的 Twilio SIP 中继，每批最多五个获准测试的号码。 [Implementation / setup](docs/DENTAL-IMPLEMENTATION.md)
+浏览器日历模式为每次通话生成虚构患者和一条已有预约。核验页面上的虚构出生日期后，可以记录到诊意向、在页面分两步改期，或听完复述后确认取消。另约需联系前台，原时段保持不变。Vercel 通过 Redis 跨实例共享预约。电话外呼需要未配置 Redis 的常驻单实例服务和自备的 Twilio SIP 中继，每批最多五个获准测试的号码。无法操作预约面板的来电者需联系前台改期。详见[实施与配置](docs/DENTAL-IMPLEMENTATION.md)。
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
@@ -34,7 +34,7 @@
 - 听取虚构牙科检查预约的日期、时间、地址和时区。
 - 表达会出席、不出席、未决定或想取消、改期。
 - 询问到访准备；医疗相关要求需由真实诊所说明。
-- 启用演示日历时，听完复述再确认变更。普通提醒模式只提供口头摘要。
+- 启用演示日历时可在页面授权改期，或听完复述后确认取消。基础语音只提供口头摘要。
 - **意见反馈：** 通话结束后告诉我们体验如何、你想做什么。单独打开 demo 时，还可以点击开始按钮下方的 **Don't see your use case?** 提交需求。嵌入式预览会隐藏这个入口。自托管时，在 `lib/submit-feedback.ts` 中配置提交方式即可收集反馈。
 
 <a id="tech-stack"></a>
@@ -126,21 +126,27 @@ Community 官方演示站通过 GitHub Actions 在验证通过后部署生产环
 1. 选择 **Start browser reminder** 并允许麦克风访问。
 2. 试说：“Please remind me of the dental appointment. I would like to discuss changing the time.”
 3. 表达会出席、不出席、未决定或想取消、改期。
-4. 启用演示日历时，听完复述再确认变更。普通提醒模式只提供口头摘要。
+4. 启用演示日历时，先在预约面板选择 **Move this visit**，再查询替代时段。听完复述后选择 **Confirm new time**。仅口头同意无法改期。保留原约并新增预约需联系前台。普通提醒模式只提供口头摘要。
 
 ### 架构
 
 ```mermaid
 flowchart TB
-  Browser[浏览器语音工作区] <-->|RTC 音频| Agent[Agora 语音 AI Agent]
-  Agent -->|RTM 转写和事件| Browser
-  Browser -->|启动和停止请求| Server[Next.js 服务端]
-  Server -->|RTC 和 RTM token| Browser
-  Server -->|启动和停止| Agent
-  Reference[内置场景参考资料] -->|提示词上下文| Server
+  Browser["浏览器"] <-->|RTC / RTM| Agent["Agora Agent"]
+  Browser <-->|令牌与会话| Server["Next.js"]
+  Server --> Basic["基础提醒无工具"]
+  Server -->|启用日历| Tools["本次预约的工具"]
+  Basic --> Agent
+  Tools --> Agent
+  Agent -.->|"POST /api/dental/tools/{tool}"| Visit["虚构预约"]
+  Browser -->|授权与确认| Visit
+  Visit -->|SSE| Browser
+  Visit <--> Store["单进程内存或共享 Redis"]
 ```
 
-Next.js 签发浏览器 token，并在启动 Agora Agent 时提供场景指令。对话行为由提示词驱动，未连接实时业务系统。详见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+**基础提醒**　缺少有效回调地址时，Riley 只讨论示例预约并口头总结，不挂载日历工具。
+
+**模拟日历**　Next.js 在邀请 Agent 前创建预约会话。[当前工具定义](lib/dental/tools.ts)包含十项操作，负责身份核验、查询预约、记录到诊意向、澄清预约需求、查空位、准备改期、准备取消、处理复核、生成前台摘要和记录通话结果。工具通过 `POST /api/dental/tools/{tool}` 回调，预约面板通过 SSE 接收更新。详见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 <a id="faq-and-limitations"></a>
 
@@ -154,7 +160,7 @@ Please remind me of the dental appointment. I would like to discuss changing the
 
 ### 能力范围是什么？
 
-听取虚构牙科检查预约的日期、时间、地址和时区。 表达会出席、不出席、未决定或想取消、改期。 询问到访准备；医疗相关要求需由真实诊所说明。 启用演示日历时，听完复述再确认变更。普通提醒模式只提供口头摘要。
+基础模式可以讨论到诊意向并听取摘要。日历模式核验虚构出生日期后，可记录到诊意向，或在听完复述后通过语音或页面确认取消。改期须在预约面板选择 **Move this visit**，从本轮空位中选定时间，听完复述后点击 **Confirm new time**。另约请联系前台，原时段不变。
 
 ### 哪些内容不会实际执行？
 
@@ -166,13 +172,15 @@ Please remind me of the dental appointment. I would like to discuss changing the
 
 ### 可以保存对话副本吗？
 
-可以。在 Inspector 中选择 **Export session evidence**，将当前或最近一次通话下载为 JSON。请在开始新通话或刷新页面前导出。
+可以。在 Inspector 中选择 **Export session evidence**，将当前或最近一次通话下载为 JSON。请在开始新通话或刷新页面前导出。新文件名为 `dental-reminder-session.json`，`scenario` 为 `dental-reminder`。读取历史文件时也应识别 `07-event-confirmation`。分享前请检查转写内容。
 
 <a id="customize"></a>
 
 ### 如何让演示更贴近真实业务？
 
-通过 [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm)、[工具调用](https://docs.agora.io/en/ai/build/tools/custom-tools)或 [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools) 连接自己的知识库和业务服务。 添加工具时，在 [Agent 配置](app/api/invite-agent/route.ts)中将 `advancedFeatures.enable_tools` 设为 `true`。
+将 `AGENT_TOOL_SERVER_URL` 设为本服务不含路径的公网 HTTPS 源地址。常驻单进程可用内存保存预约。Vercel 等共享部署还需可用的 `REDIS_URL` 和服务端 App Certificate。[邀请接口](app/api/invite-agent/route.ts)根据预约会话决定是否启用工具，单独打开 `enable_tools` 无法创建会话。
+
+通过 [RAG](https://docs.agora.io/en/ai/build/custom-model-integration/custom-llm)、[工具调用](https://docs.agora.io/en/ai/build/tools/custom-tools)或 [MCP](https://docs.agora.io/en/ai/build/tools/mcp-tools) 连接自己的知识库和业务服务。
 
 ### 如何适配自己的场景？
 
